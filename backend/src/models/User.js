@@ -144,6 +144,27 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
     isActive: { type: Boolean, default: true },
+    /** Why the member was marked inactive (kept for records; never hard-delete members). */
+    inactiveReason: { type: String, trim: true, default: null },
+    inactiveReasonNote: { type: String, trim: true, default: '' },
+    inactiveAt: { type: Date, default: null },
+    inactiveBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    /** Full audit trail of activate / inactivate actions. */
+    statusHistory: {
+      type: [
+        new mongoose.Schema(
+          {
+            action: { type: String, enum: ['ACTIVE', 'INACTIVE'], required: true },
+            reason: { type: String, trim: true, default: '' },
+            note: { type: String, trim: true, default: '' },
+            at: { type: Date, default: Date.now },
+            by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+          },
+          { _id: true }
+        ),
+      ],
+      default: [],
+    },
     approvalStatus: {
       type: String,
       enum: APPROVAL_STATUSES,
@@ -155,6 +176,10 @@ const userSchema = new mongoose.Schema(
       enum: REGISTRATION_SOURCES,
       default: 'SYSTEM',
     },
+    /** Self-registration: member accepted the privacy policy (must be true for SELF_SIGNUP). */
+    privacyConsentAccepted: { type: Boolean, default: false },
+    /** When privacy policy consent was given (ISO timestamp kept for audit). */
+    privacyConsentAcceptedAt: { type: Date, default: null },
     walletBalance: {
       type: Number,
       default: 0,

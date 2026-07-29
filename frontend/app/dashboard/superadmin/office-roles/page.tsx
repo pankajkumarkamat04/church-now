@@ -99,16 +99,24 @@ export default function OfficeRolesPage() {
         <div>
           <h1 className="text-2xl font-semibold text-neutral-900">Office roles</h1>
           <p className="mt-1 max-w-2xl text-sm text-neutral-600">
-            Configurable scoped offices (CYF President, Treasurer, Chairperson, etc.). Assignments are separate from
-            membership and may include council, region and term dates.
+            Define custom offices or use the standard set seeded for every council (President, Secretary, Treasurer,
+            etc.). Prefer assigning leaders from each council&apos;s Leadership page.
           </p>
         </div>
-        <Link
-          href="/dashboard/superadmin/office-assignments"
-          className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
-        >
-          View assignments
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/dashboard/superadmin/councils"
+            className="rounded-lg border border-violet-300 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-900 hover:bg-violet-100"
+          >
+            Council leadership
+          </Link>
+          <Link
+            href="/dashboard/superadmin/office-assignments"
+            className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+          >
+            View assignments
+          </Link>
+        </div>
       </div>
 
       {err ? <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{err}</p> : null}

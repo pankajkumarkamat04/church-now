@@ -54,6 +54,8 @@ type RegisterInput = {
     postalCode?: string;
     country?: string;
   };
+  /** Required for self-registration — must accept Privacy Policy. */
+  privacyConsent: true;
 };
 
 type RegisterResponse = {

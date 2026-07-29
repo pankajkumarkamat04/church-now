@@ -69,6 +69,9 @@ async function clearLocalSpiritualAtChurch(church, pastorUserId) {
   if (currentId && String(currentId) === String(pastorUserId)) {
     if (!church.localLeadership) church.localLeadership = {};
     church.localLeadership.spiritualPastor = null;
+    if (typeof church.markModified === 'function') {
+      church.markModified('localLeadership');
+    }
     await church.save();
   }
 }

@@ -22,6 +22,7 @@ type Props = {
   open: boolean;
   target: SpiritualLeaderRemoveTarget | null;
   busy: boolean;
+  error?: string | null;
   onClose: () => void;
   onConfirm: () => void;
 };
@@ -39,7 +40,7 @@ function statusLabel(status?: string, leadershipOnly?: boolean) {
   return status.replace(/_/g, ' ');
 }
 
-export function RemoveSpiritualLeaderModal({ open, target, busy, onClose, onConfirm }: Props) {
+export function RemoveSpiritualLeaderModal({ open, target, busy, error, onClose, onConfirm }: Props) {
   if (!open || !target) return null;
 
   return (
@@ -133,6 +134,11 @@ export function RemoveSpiritualLeaderModal({ open, target, busy, onClose, onConf
               </p>
             )}
           </dl>
+          {error ? (
+            <p className="mt-4 rounded-lg border-2 border-red-400 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800 dark:border-red-500 dark:bg-red-950 dark:text-red-100">
+              {error}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
@@ -140,7 +146,7 @@ export function RemoveSpiritualLeaderModal({ open, target, busy, onClose, onConf
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-300"
+            className="cursor-pointer rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-300"
           >
             Cancel
           </button>
@@ -148,7 +154,7 @@ export function RemoveSpiritualLeaderModal({ open, target, busy, onClose, onConf
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-60"
+            className="cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-60"
           >
             {busy ? 'Removing…' : 'Yes, remove leader'}
           </button>

@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react';
 import { apiFetch, type Gender, type Paginated, unwrapPaginatedArray } from '@/lib/api';
 import { MEMBER_CATEGORY_OPTIONS, type MemberCategory } from '@/lib/memberCategories';
 import { ProvinceField } from '@/components/forms/ProvinceField';
+import { OneTimeLinkPanel } from '@/components/users/OneTimeLinkPanel';
 import { useAuth } from '@/contexts/AuthContext';
 
 const field =
@@ -159,19 +160,7 @@ export default function SuperadminMemberCreatePage() {
         <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
           <h1 className="text-xl font-semibold text-neutral-900">Member created</h1>
           <p className="mt-2 text-sm text-neutral-700">{activationMessage}</p>
-          {activationLink ? (
-            <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50 p-3">
-              <p className="text-xs font-medium text-violet-900">One-time activation link (expires in 1 hour)</p>
-              <p className="mt-2 break-all text-sm text-violet-950">{activationLink}</p>
-              <button
-                type="button"
-                className="mt-3 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-500"
-                onClick={() => navigator.clipboard?.writeText(activationLink)}
-              >
-                Copy link
-              </button>
-            </div>
-          ) : null}
+          {activationLink ? <OneTimeLinkPanel link={activationLink} accent="violet" /> : null}
           <p className="mt-3 text-xs text-neutral-500">
             Do not invent or share a password for the member. They must set their own password via this link.
           </p>

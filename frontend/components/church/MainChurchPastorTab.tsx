@@ -82,10 +82,12 @@ function pastorSelectLabel(p: PastorRow): string {
 
 type Props = {
   token: string | null;
-  onRefreshTerms?: () => void;
+  onRefreshTerms?: () => void | Promise<void>;
+  /** Bump to force a fresh overview fetch after mutations elsewhere. */
+  refreshKey?: number;
 };
 
-export function MainChurchPastorTab({ token, onRefreshTerms }: Props) {
+export function MainChurchPastorTab({ token, onRefreshTerms, refreshKey = 0 }: Props) {
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -96,6 +98,7 @@ export function MainChurchPastorTab({ token, onRefreshTerms }: Props) {
   const [termLengthYears, setTermLengthYears] = useState<PastorTermLengthYears>(4);
   const [removeTarget, setRemoveTarget] = useState<SpiritualLeaderRemoveTarget | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeErr, setRemoveErr] = useState<string | null>(null);
 
   const load = useCallback(async (opts?: { soft?: boolean }) => {
     if (!token) {
@@ -106,7 +109,10 @@ export function MainChurchPastorTab({ token, onRefreshTerms }: Props) {
     if (!soft) setLoading(true);
     setErr(null);
     try {
-      const overview = await apiFetch<Overview>('/api/superadmin/main-church/pastors-overview', { token });
+      const overview = await apiFetch<Overview>(
+        `/api/superadmin/main-church/pastors-overview?_=${Date.now()}`,
+        { token }
+      );
       setData(overview);
       const candidates = (overview.poolPastors || []).filter((p) => !p.isMainChurchSpiritualLeader);
       setAssignUserId((prev) => (prev && candidates.some((c) => c.id === prev) ? prev : ''));
@@ -119,7 +125,7 @@ export function MainChurchPastorTab({ token, onRefreshTerms }: Props) {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -163,7 +169,7 @@ export function MainChurchPastorTab({ token, onRefreshTerms }: Props) {
       });
       setPickerOpen(false);
       await load({ soft: true });
-      onRefreshTerms?.();
+      await Promise.resolve(onRefreshTerms?.());
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to assign');
     } finally {
@@ -177,7 +183,7 @@ export function MainChurchPastorTab({ token, onRefreshTerms }: Props) {
     try {
       await apiFetch(`/api/superadmin/pastor-terms/${term.id}/renew`, { method: 'POST', token });
       await load({ soft: true });
-      onRefreshTerms?.();
+      await Promise.resolve(onRefreshTerms?.());
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to renew');
     } finally {
@@ -187,6 +193,7 @@ export function MainChurchPastorTab({ token, onRefreshTerms }: Props) {
 
   function openRemove() {
     if (!mainChurch || !leader) return;
+    setRemoveErr(null);
     setRemoveTarget({
       id: term?.id || `leadership_${mainChurch.id}_${leader.id}`,
       leadershipOnly: !term,
@@ -205,13 +212,17 @@ export function MainChurchPastorTab({ token, onRefreshTerms }: Props) {
   async function confirmRemove() {
     if (!token || !removeTarget) return;
     setRemoveBusy(true);
+    setRemoveErr(null);
     try {
-      await apiFetch(`/api/superadmin/pastor-terms/${removeTarget.id}`, { method: 'DELETE', token });
+      await apiFetch(`/api/superadmin/pastor-terms/${encodeURIComponent(removeTarget.id)}`, {
+        method: 'DELETE',
+        token,
+      });
       setRemoveTarget(null);
       await load({ soft: true });
-      onRefreshTerms?.();
+      await Promise.resolve(onRefreshTerms?.());
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Failed to remove');
+      setRemoveErr(e instanceof Error ? e.message : 'Failed to remove');
     } finally {
       setRemoveBusy(false);
     }
@@ -501,8 +512,12 @@ export function MainChurchPastorTab({ token, onRefreshTerms }: Props) {
         open={!!removeTarget}
         target={removeTarget}
         busy={removeBusy}
+        error={removeErr}
         onClose={() => {
-          if (!removeBusy) setRemoveTarget(null);
+          if (!removeBusy) {
+            setRemoveTarget(null);
+            setRemoveErr(null);
+          }
         }}
         onConfirm={() => void confirmRemove()}
       />

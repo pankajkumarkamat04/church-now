@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { KeyRound, Pencil, Shield, Trash2, UserCheck, UserCog } from 'lucide-react';
+import { KeyRound, Pencil, Shield, UserCheck, UserCog, UserX } from 'lucide-react';
 import { ResetUserPasswordModal } from '@/components/users/ResetUserPasswordModal';
 import { RegistrationApprovalModal } from '@/components/members/RegistrationApprovalModal';
+import {
+  MemberStatusModal,
+  type MemberStatusTarget,
+} from '@/components/members/MemberStatusModal';
 import { apiFetch, type AuthUser, type Paginated, unwrapPaginatedArray } from '@/lib/api';
 import { btn } from '@/lib/uiClasses';
 import { useAuth } from '@/contexts/AuthContext';
@@ -40,9 +44,12 @@ export default function SuperadminUsersListPage() {
   const [isActiveFilter, setIsActiveFilter] = useState('');
   const [badgeFilter, setBadgeFilter] = useState<'' | 'BADGED' | 'NON_BADGED'>('');
   const [err, setErr] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
   const [resetTarget, setResetTarget] = useState<{ id: string; email: string; name: string } | null>(null);
   const [approvalTarget, setApprovalTarget] = useState<{ id: string; name: string } | null>(null);
+  const [statusTarget, setStatusTarget] = useState<MemberStatusTarget | null>(null);
+  const [statusMode, setStatusMode] = useState<'inactive' | 'active'>('inactive');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusErr, setStatusErr] = useState<string | null>(null);
   const roleLabel =
     roleFilter === 'ALL' ? 'member and admin' : roleFilter === 'MEMBER' ? 'member' : 'admin';
   const usersFilterMessage = !conferenceId
@@ -100,19 +107,26 @@ export default function SuperadminUsersListPage() {
     loadReferences().catch((e) => setErr(e instanceof Error ? e.message : 'Failed to load filters'));
   }, [token, user]);
 
-  async function removeUser(id: string) {
-    if (!token || !window.confirm('Permanently delete this user? This cannot be undone.')) {
-      return;
-    }
-    setBusyId(id);
-    setErr(null);
+  async function confirmStatusChange(payload: { reason: string; note: string }) {
+    if (!token || !statusTarget) return;
+    setStatusBusy(true);
+    setStatusErr(null);
     try {
-      await apiFetch(`/api/superadmin/users/${id}`, { method: 'DELETE', token });
+      await apiFetch(`/api/superadmin/users/${statusTarget.id}/status`, {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify({
+          isActive: statusMode === 'active',
+          reason: payload.reason,
+          note: payload.note,
+        }),
+      });
+      setStatusTarget(null);
       await load();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Failed to delete');
+      setStatusErr(e instanceof Error ? e.message : 'Failed to update status');
     } finally {
-      setBusyId(null);
+      setStatusBusy(false);
     }
   }
 
@@ -357,13 +371,29 @@ export default function SuperadminUsersListPage() {
                 ) : null}
                 <button
                   type="button"
-                  disabled={busyId === u.id || u.id === user.id}
-                  onClick={() => removeUser(u.id)}
-                  className={`${btn} border-red-200 text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50`}
-                  title={u.id === user.id ? 'Cannot delete yourself' : undefined}
+                  disabled={u.id === user.id || u.role === 'SUPERADMIN'}
+                  onClick={() => {
+                    if (u.isActive === false) {
+                      setStatusMode('active');
+                    } else {
+                      setStatusMode('inactive');
+                    }
+                    setStatusErr(null);
+                    setStatusTarget({ id: u.id, name: u.fullName || u.email, email: u.email });
+                  }}
+                  className={`${btn} ${
+                    u.isActive === false
+                      ? 'border-emerald-200 text-emerald-800 hover:bg-emerald-50'
+                      : 'border-amber-200 text-amber-800 hover:bg-amber-50'
+                  } disabled:cursor-not-allowed disabled:opacity-50`}
+                  title={u.id === user.id ? 'Cannot change your own status here' : undefined}
                 >
-                  <Trash2 className="mr-1 size-3.5" aria-hidden />
-                  {busyId === u.id ? '…' : 'Delete'}
+                  {u.isActive === false ? (
+                    <UserCheck className="mr-1 size-3.5" aria-hidden />
+                  ) : (
+                    <UserX className="mr-1 size-3.5" aria-hidden />
+                  )}
+                  {u.isActive === false ? 'Activate' : 'Inactive'}
                 </button>
               </div>
             </div>
@@ -465,13 +495,25 @@ export default function SuperadminUsersListPage() {
                       ) : null}
                       <button
                         type="button"
-                        disabled={busyId === u.id || u.id === user.id}
-                        onClick={() => removeUser(u.id)}
-                        className={`${btn} border-red-200 text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50`}
-                        title={u.id === user.id ? 'Cannot delete yourself' : undefined}
+                        disabled={u.id === user.id || u.role === 'SUPERADMIN'}
+                        onClick={() => {
+                          setStatusMode(u.isActive === false ? 'active' : 'inactive');
+                          setStatusErr(null);
+                          setStatusTarget({ id: u.id, name: u.fullName || u.email, email: u.email });
+                        }}
+                        className={`${btn} ${
+                          u.isActive === false
+                            ? 'border-emerald-200 text-emerald-800 hover:bg-emerald-50'
+                            : 'border-amber-200 text-amber-800 hover:bg-amber-50'
+                        } disabled:cursor-not-allowed disabled:opacity-50`}
+                        title={u.id === user.id ? 'Cannot change your own status here' : undefined}
                       >
-                        <Trash2 className="mr-1 size-3.5" aria-hidden />
-                        {busyId === u.id ? '…' : 'Delete'}
+                        {u.isActive === false ? (
+                          <UserCheck className="mr-1 size-3.5" aria-hidden />
+                        ) : (
+                          <UserX className="mr-1 size-3.5" aria-hidden />
+                        )}
+                        {u.isActive === false ? 'Activate' : 'Inactive'}
                       </button>
                     </div>
                   </td>
@@ -516,11 +558,26 @@ export default function SuperadminUsersListPage() {
           memberLabel={approvalTarget.name}
           mode="superadmin"
           accent="violet"
-          onCompleted={() => {
-            void load().catch(() => {});
+          onCompleted={async () => {
+            await load();
           }}
         />
       ) : null}
+      <MemberStatusModal
+        open={!!statusTarget}
+        mode={statusMode}
+        target={statusTarget}
+        busy={statusBusy}
+        error={statusErr}
+        accent="violet"
+        onClose={() => {
+          if (!statusBusy) {
+            setStatusTarget(null);
+            setStatusErr(null);
+          }
+        }}
+        onConfirm={confirmStatusChange}
+      />
     </div>
   );
 }

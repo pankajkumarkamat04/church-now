@@ -100,6 +100,20 @@ export default function CouncilRegionsPage() {
       <p className="mt-1 text-sm text-neutral-600">
         Council regions (e.g. CYF regions) are separate from church conferences. Members can belong to both.
       </p>
+      <div className="mt-3 flex flex-wrap gap-2 text-sm">
+        <Link
+          href={`/dashboard/superadmin/councils/${councilId}/leadership`}
+          className="rounded-lg border border-violet-300 bg-violet-50 px-3 py-1.5 font-medium text-violet-900 hover:bg-violet-100"
+        >
+          Leadership
+        </Link>
+        <Link
+          href={`/dashboard/superadmin/councils/${councilId}/members`}
+          className="rounded-lg border border-neutral-300 px-3 py-1.5 font-medium text-neutral-700 hover:bg-neutral-50"
+        >
+          Members
+        </Link>
+      </div>
 
       {err ? <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{err}</p> : null}
 

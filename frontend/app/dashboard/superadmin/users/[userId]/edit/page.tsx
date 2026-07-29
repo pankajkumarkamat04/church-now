@@ -57,7 +57,6 @@ export default function SuperadminUserEditPage() {
   const [membershipDate, setMembershipDate] = useState('');
   const [baptismDate, setBaptismDate] = useState('');
   const [address, setAddress] = useState<MemberAddress>(emptyAddress);
-  const [isActive, setIsActive] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -69,7 +68,6 @@ export default function SuperadminUserEditPage() {
     const u = await apiFetch<UserDetail>(`/api/superadmin/users/${userId}`, { token });
     setRow(u);
     setFullName(u.fullName || '');
-    setIsActive(u.isActive !== false);
     const isPromotedChurchAdmin = u.role === 'ADMIN' && String(u.memberId || '').trim() !== '';
     if (u.role === 'ADMIN' && !isPromotedChurchAdmin) {
       const ids =
@@ -149,7 +147,7 @@ export default function SuperadminUserEditPage() {
         token,
         body: JSON.stringify({
           ...(!isMemberForm ? { fullName } : {}),
-          isActive: pendingMember ? false : isActive,
+          ...(pendingMember ? { isActive: false } : {}),
           ...(isLegacyChurchAdmin ? { churchIds } : {}),
           ...(isMemberForm
             ? {
@@ -238,7 +236,6 @@ export default function SuperadminUserEditPage() {
         token,
         body: JSON.stringify({
           fullName: `${firstName} ${surname}`.trim() || fullName,
-          isActive,
           removeAdmin: true,
         }),
       });
@@ -555,17 +552,10 @@ export default function SuperadminUserEditPage() {
           ) : null}
           </div>
           {row.approvalStatus === 'PENDING' ? null : (
-            <div className="flex items-center gap-2">
-              <input
-                id="userActive"
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="size-4 rounded border-neutral-300"
-              />
-              <label htmlFor="userActive" className="text-sm text-neutral-800">
-                Account active
-              </label>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-700">
+              Account status: <span className="font-semibold">{row.isActive === false ? 'Inactive' : 'Active'}</span>.
+              Use Inactive / Activate (with a reason) from the users list or profile page so the change is logged.
+              Members are never deleted.
             </div>
           )}
           {err ? (

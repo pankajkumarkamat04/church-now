@@ -325,14 +325,14 @@ export default function AdminPendingApprovalsPage() {
           memberLabel={modalMember.fullName}
           mode="admin"
           accent="sky"
-          onCompleted={(action) => {
+          onCompleted={async (action) => {
             showToast(
               'success',
               action === 'approved'
                 ? 'Member approved and activated — they can now log in.'
                 : 'Profile saved. Approve when ready to activate login.'
             );
-            void load();
+            await load();
           }}
         />
       ) : null}

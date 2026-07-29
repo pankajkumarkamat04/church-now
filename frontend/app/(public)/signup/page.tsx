@@ -49,6 +49,7 @@ export default function SignupPage() {
   const [firstName, setFirstName] = useState('');
   const [surname, setSurname] = useState('');
   const [contactPhone, setContactPhone] = useState('');
+  const [privacyConsent, setPrivacyConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -131,6 +132,10 @@ export default function SignupPage() {
       setError('Enter a valid contact phone number');
       return;
     }
+    if (!privacyConsent) {
+      setError('You must accept the Privacy Policy to register');
+      return;
+    }
 
     setBusy(true);
     try {
@@ -143,6 +148,7 @@ export default function SignupPage() {
         firstName: firstName.trim(),
         surname: surname.trim(),
         contactPhone: contactPhone.trim(),
+        privacyConsent: true,
       });
       router.replace('/login?registered=1');
     } catch (err) {
@@ -317,6 +323,35 @@ export default function SignupPage() {
             placeholder="+263…"
             className={inputClass}
           />
+        </div>
+
+        <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-3">
+          <label htmlFor="signup-privacy" className="flex cursor-pointer items-start gap-3">
+            <input
+              id="signup-privacy"
+              name="privacyConsent"
+              type="checkbox"
+              checked={privacyConsent}
+              onChange={(e) => setPrivacyConsent(e.target.checked)}
+              required
+              className="mt-1 size-4 cursor-pointer rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
+            />
+            <span className="text-sm text-neutral-700">
+              I have read and agree to the{' '}
+              <Link
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-neutral-900 underline underline-offset-2"
+              >
+                Privacy Policy
+              </Link>
+              <span className="text-red-600"> *</span>
+              <span className="mt-1 block text-xs text-neutral-500">
+                Your acceptance and the time you agree are stored with your registration record.
+              </span>
+            </span>
+          </label>
         </div>
 
         <button

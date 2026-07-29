@@ -14,6 +14,7 @@ const {
   getUser,
   updateUser,
   deleteUser,
+  setUserStatus,
   listCouncils,
   getCouncil,
   listCouncilMembers,
@@ -199,6 +200,10 @@ router.put('/council-regions/:regionId', asyncHandler(councilRegionController.up
 router.delete('/council-regions/:regionId', asyncHandler(councilRegionController.deleteRegion));
 router.get('/office-roles', asyncHandler(officeRoleController.listOfficeRoles));
 router.post('/office-roles', asyncHandler(officeRoleController.createOfficeRole));
+router.post(
+  '/office-roles/ensure-council/:councilId',
+  asyncHandler(officeRoleController.ensureCouncilRoles)
+);
 router.put('/office-roles/:roleId', asyncHandler(officeRoleController.updateOfficeRole));
 router.delete('/office-roles/:roleId', asyncHandler(officeRoleController.deleteOfficeRole));
 router.get('/office-assignments', asyncHandler(officeRoleController.listAssignments));
@@ -234,6 +239,7 @@ router.patch('/members/:memberId/approve', asyncHandler(approvePendingMember));
 router.patch('/members/:memberId/reject', asyncHandler(rejectPendingMember));
 router.get('/users/:id', asyncHandler(getUser));
 router.put('/users/:id', asyncHandler(updateUser));
+router.patch('/users/:id/status', asyncHandler(setUserStatus));
 router.post('/users/:id/reset-password', asyncHandler(passwordAdminController.superadminResetUserPassword));
 router.delete('/users/:id', asyncHandler(deleteUser));
 router.post('/users/superadmin', requireSuperadminOnly(), asyncHandler(createSuperadminUser));
@@ -253,6 +259,7 @@ router.get('/accounting/budget/summary', asyncHandler(budgetController.getBudget
 router.get('/accounting/budget/vs-actual', asyncHandler(budgetController.getBudgetVsActualReport));
 router.get('/accounting/budget/:budgetId', asyncHandler(budgetController.getBudgetById));
 router.post('/accounting/budget', asyncHandler(budgetController.createBudget));
+router.post('/accounting/budget/consolidate', asyncHandler(budgetController.consolidateFromChurches));
 router.put('/accounting/budget/:budgetId', asyncHandler(budgetController.updateBudget));
 router.put('/accounting/budget/:budgetId/approve', asyncHandler(budgetController.approveBudget));
 router.put('/accounting/budget/:budgetId/activate', asyncHandler(budgetController.activateBudget));

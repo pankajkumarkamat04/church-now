@@ -365,14 +365,14 @@ export default function SuperadminPendingApprovalsPage() {
           memberLabel={modalMember.fullName}
           mode="superadmin"
           accent="violet"
-          onCompleted={(action) => {
+          onCompleted={async (action) => {
             showToast(
               'success',
               action === 'approved'
                 ? 'Member approved and activated — they can now log in.'
                 : 'Profile saved. Approve when ready to activate login.'
             );
-            void load();
+            await load();
           }}
         />
       ) : null}

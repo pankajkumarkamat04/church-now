@@ -1,11 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Users, X } from 'lucide-react';
-import { apiFetch, type Paginated, unwrapPaginatedArray } from '@/lib/api';
-
-const field =
-  'w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20';
+import { apiFetch } from '@/lib/api';
+import { SelectOption, type SelectOptionItem } from '@/components/ui/SelectOption';
+import { fetchScopedMembers, scopedMemberToOption } from '@/lib/scopedMembers';
 
 type ConferenceLeadership = {
   superintendent?: string | { _id?: string };
@@ -39,7 +38,16 @@ type LeadershipState = {
   conferenceMinister2: string;
 };
 
-type MemberOption = { id: string; label: string; memberCategory?: string };
+type MemberOption = {
+  id: string;
+  label: string;
+  description?: string;
+  memberCategory?: string;
+  churchId?: string;
+  churchName?: string;
+};
+
+type ChurchOption = { _id: string; name: string };
 
 const PASTOR_ONLY_KEYS = new Set<keyof LeadershipState>([
   'superintendent',
@@ -82,6 +90,14 @@ function memberOptionsForField(
     return [...filtered, sel];
   }
   return filtered;
+}
+
+function toSelectItems(rows: MemberOption[]): SelectOptionItem[] {
+  return rows.map((m) => ({
+    value: m.id,
+    label: m.label,
+    description: m.description,
+  }));
 }
 
 const LEADERSHIP_FIELDS: Array<{ key: keyof LeadershipState; label: string }> = [
@@ -133,9 +149,8 @@ export type ConferenceLeadershipModalProps = {
   conferenceId: string;
   conferenceName: string;
   token: string | null;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
 };
-
 export function conferenceLeadershipSummary(
   row: { localLeadership?: Partial<Record<string, string | { _id?: string } | null | undefined>> } | null
 ): string {
@@ -156,6 +171,8 @@ export function ConferenceLeadershipModal({
 }: ConferenceLeadershipModalProps) {
   const [leadership, setLeadership] = useState<LeadershipState>(emptyLeadership);
   const [memberOptions, setMemberOptions] = useState<MemberOption[]>([]);
+  const [churches, setChurches] = useState<ChurchOption[]>([]);
+  const [churchFilter, setChurchFilter] = useState('');
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -166,28 +183,28 @@ export function ConferenceLeadershipModal({
     setLoadErr(null);
     setLoading(true);
     try {
-      type UserRow = {
-        id: string;
-        fullName?: string;
-        email: string;
-        memberId?: string;
-        memberCategory?: string;
-      };
-      const [conf, raw] = await Promise.all([
+      const [conf, members, churchRows] = await Promise.all([
         apiFetch<ConferenceRow>(`/api/superadmin/conferences/${conferenceId}`, { token }),
-        apiFetch<UserRow[] | Paginated<UserRow>>(
-          `/api/superadmin/users?role=ALL&conferenceId=${encodeURIComponent(conferenceId)}&limit=500`,
+        fetchScopedMembers(token, { conferenceId, isActive: true }),
+        apiFetch<ChurchOption[]>(
+          `/api/superadmin/sub-churches?conferenceId=${encodeURIComponent(conferenceId)}`,
           { token }
-        ),
+        ).catch(() => [] as ChurchOption[]),
       ]);
       setLeadership(leadershipFromConference(conf));
-      const members = unwrapPaginatedArray(raw);
+      setChurches(Array.isArray(churchRows) ? churchRows : []);
       setMemberOptions(
-        members.map((m) => ({
-          id: m.id,
-          memberCategory: m.memberCategory,
-          label: `${m.memberId ? `${m.memberId} — ` : ''}${(m.fullName || m.email || '').trim()}`,
-        }))
+        members.map((m) => {
+          const opt = scopedMemberToOption(m);
+          return {
+            id: opt.value,
+            memberCategory: opt.memberCategory,
+            label: opt.label,
+            description: opt.description,
+            churchId: opt.churchId,
+            churchName: opt.churchName,
+          };
+        })
       );
     } catch (e) {
       setLoadErr(e instanceof Error ? e.message : 'Failed to load');
@@ -198,6 +215,7 @@ export function ConferenceLeadershipModal({
 
   useEffect(() => {
     if (!open || !conferenceId || !token) return;
+    setChurchFilter('');
     void load();
   }, [open, conferenceId, token, load]);
 
@@ -205,8 +223,24 @@ export function ConferenceLeadershipModal({
     if (!open) {
       setErr(null);
       setLoadErr(null);
+      setChurchFilter('');
     }
   }, [open]);
+
+  const filteredMembers = useMemo(() => {
+    if (!churchFilter) return memberOptions;
+    return memberOptions.filter((m) => m.churchId === churchFilter);
+  }, [memberOptions, churchFilter]);
+
+  const fieldOptions = useMemo(() => {
+    const map = {} as Record<keyof LeadershipState, SelectOptionItem[]>;
+    for (const item of LEADERSHIP_FIELDS) {
+      map[item.key] = toSelectItems(
+        memberOptionsForField(item.key, filteredMembers, leadership[item.key])
+      );
+    }
+    return map;
+  }, [filteredMembers, leadership]);
 
   async function onSave() {
     if (!token || !conferenceId) return;
@@ -218,7 +252,7 @@ export function ConferenceLeadershipModal({
         token,
         body: JSON.stringify({ localLeadership: leadership }),
       });
-      onSaved();
+      await Promise.resolve(onSaved());
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to save');
@@ -232,26 +266,31 @@ export function ConferenceLeadershipModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4 backdrop-blur-[1px]">
       <div
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
         role="dialog"
         aria-modal="true"
         aria-labelledby="conference-leadership-title"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-neutral-200 px-5 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-neutral-200 px-5 py-4 dark:border-neutral-700">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Conference leadership</p>
-            <h2 id="conference-leadership-title" className="text-lg font-semibold text-neutral-900">
+            <p className="text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">
+              Conference leadership
+            </p>
+            <h2
+              id="conference-leadership-title"
+              className="text-lg font-semibold text-neutral-900 dark:text-neutral-100"
+            >
               {conferenceName}
             </h2>
-            <p className="mt-1 text-sm text-neutral-600">
-              Assign conference officers from members linked to congregations in this conference (same rules as the edit
-              conference page).
+            <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+              Only members linked to congregations in this conference are listed. Optionally filter by church, then use
+              Select to search.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
+            className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
             aria-label="Close"
           >
             <X className="size-5" />
@@ -269,24 +308,45 @@ export function ConferenceLeadershipModal({
           ) : null}
 
           {!loading && !loadErr ? (
-            <section className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Roles</p>
+            <section className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-800/50">
+              <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600 dark:text-neutral-400">
+                Roles
+              </p>
+              <div className="mt-3">
+                <label className="mb-1 block text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                  Filter by church (optional)
+                </label>
+                <SelectOption
+                  value={churchFilter}
+                  onChange={setChurchFilter}
+                  placeholder="All churches in this conference"
+                  noneLabel="All churches in this conference"
+                  dialogTitle="Filter by church"
+                  searchPlaceholder="Search churches…"
+                  options={churches.map((c) => ({ value: c._id, label: c.name }))}
+                />
+                <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                  Showing {filteredMembers.length} of {memberOptions.length} conference member
+                  {memberOptions.length === 1 ? '' : 's'}
+                  {churchFilter ? ' for the selected church' : ''}.
+                </p>
+              </div>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {LEADERSHIP_FIELDS.map((item) => (
                   <div key={item.key}>
-                    <label className="mb-1 block text-xs font-medium text-neutral-600">{item.label}</label>
-                    <select
+                    <label className="mb-1 block text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                      {item.label}
+                    </label>
+                    <SelectOption
                       value={leadership[item.key]}
-                      onChange={(e) => setLeadership((prev) => ({ ...prev, [item.key]: e.target.value }))}
-                      className={field}
-                    >
-                      <option value="">— None —</option>
-                      {memberOptionsForField(item.key, memberOptions, leadership[item.key]).map((m) => (
-                        <option key={`${item.key}-${m.id}`} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(next) => setLeadership((prev) => ({ ...prev, [item.key]: next }))}
+                      options={fieldOptions[item.key]}
+                      dialogTitle={`Select ${item.label}`}
+                      dialogDescription={`${fieldOptions[item.key].length} eligible member(s)${
+                        churchFilter ? ' in selected church' : ' in this conference'
+                      }`}
+                      emptyMessage="No eligible members match your search."
+                    />
                   </div>
                 ))}
               </div>
@@ -294,7 +354,7 @@ export function ConferenceLeadershipModal({
           ) : null}
         </div>
 
-        <div className="border-t border-neutral-200 bg-neutral-50 px-5 py-3">
+        <div className="border-t border-neutral-200 bg-neutral-50 px-5 py-3 dark:border-neutral-700 dark:bg-neutral-900">
           {err ? (
             <p className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{err}</p>
           ) : null}
@@ -302,7 +362,7 @@ export function ConferenceLeadershipModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100"
+              className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
             >
               Cancel
             </button>

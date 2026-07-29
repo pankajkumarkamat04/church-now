@@ -41,8 +41,9 @@ const field =
 type Props = {
   churches: ChurchOption[];
   token: string | null;
-  onRefresh: () => void;
-  onRefreshTerms: () => void;
+  onRefresh: () => void | Promise<void>;
+  onRefreshTerms: () => void | Promise<void>;
+  refreshKey?: number;
 };
 
 function scopeLabel(row: PastorRow): string {
@@ -51,7 +52,13 @@ function scopeLabel(row: PastorRow): string {
   return 'Pastor (main church)';
 }
 
-export function SubChurchPastorsTab({ churches, token, onRefresh, onRefreshTerms }: Props) {
+export function SubChurchPastorsTab({
+  churches,
+  token,
+  onRefresh,
+  onRefreshTerms,
+  refreshKey = 0,
+}: Props) {
   const [selectedChurchId, setSelectedChurchId] = useState('');
   const [pastors, setPastors] = useState<PastorRow[]>([]);
   const [localSpiritualId, setLocalSpiritualId] = useState('');
@@ -72,13 +79,17 @@ export function SubChurchPastorsTab({ churches, token, onRefresh, onRefreshTerms
     }
     setErr(null);
     try {
+      const ts = Date.now();
       const [overview, allMembers] = await Promise.all([
         apiFetch<{
           localSpiritualPastorId?: string;
           pastors: PastorRow[];
-        }>(`/api/superadmin/sub-church-pastors?churchId=${encodeURIComponent(selectedChurchId)}`, { token }),
+        }>(
+          `/api/superadmin/sub-church-pastors?churchId=${encodeURIComponent(selectedChurchId)}&_=${ts}`,
+          { token }
+        ),
         apiFetch<MemberOption[]>(
-          `/api/superadmin/pastor-members-all?churchId=${encodeURIComponent(selectedChurchId)}`,
+          `/api/superadmin/pastor-members-all?churchId=${encodeURIComponent(selectedChurchId)}&_=${ts}`,
           { token }
         ),
       ]);
@@ -92,7 +103,7 @@ export function SubChurchPastorsTab({ churches, token, onRefresh, onRefreshTerms
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   const nonPastorMembers = members.filter((m) => m.memberCategory !== 'PASTOR');
 
@@ -105,8 +116,8 @@ export function SubChurchPastorsTab({ churches, token, onRefresh, onRefreshTerms
       await apiFetch(`/api/superadmin/members/${userId}/upgrade-to-pastor`, { method: 'POST', token });
       setSuccessMsg(`${name} upgraded to pastor.`);
       await load();
-      onRefresh();
-      onRefreshTerms();
+      await Promise.resolve(onRefresh());
+      await Promise.resolve(onRefreshTerms());
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed');
     } finally {
@@ -146,8 +157,8 @@ export function SubChurchPastorsTab({ churches, token, onRefresh, onRefreshTerms
       setSuccessMsg(`${assignTarget.fullName} is now the local church pastor.`);
       setAssignTarget(null);
       await load();
-      onRefresh();
-      onRefreshTerms();
+      await Promise.resolve(onRefresh());
+      await Promise.resolve(onRefreshTerms());
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to assign local pastor');
     } finally {
@@ -167,7 +178,8 @@ export function SubChurchPastorsTab({ churches, token, onRefresh, onRefreshTerms
       });
       setSuccessMsg(`${name} unassigned as local pastor.`);
       await load();
-      onRefreshTerms();
+      await Promise.resolve(onRefresh());
+      await Promise.resolve(onRefreshTerms());
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed');
     } finally {
@@ -187,8 +199,8 @@ export function SubChurchPastorsTab({ churches, token, onRefresh, onRefreshTerms
       });
       setSuccessMsg(`${name} removed as pastor.`);
       await load();
-      onRefresh();
-      onRefreshTerms();
+      await Promise.resolve(onRefresh());
+      await Promise.resolve(onRefreshTerms());
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed');
     } finally {

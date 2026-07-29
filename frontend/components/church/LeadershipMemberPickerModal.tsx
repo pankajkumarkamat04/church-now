@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Search, X } from 'lucide-react';
 import { apiFetch, type AuthUser, type Paginated, unwrapPaginatedArray } from '@/lib/api';
+import { fetchScopedMembers } from '@/lib/scopedMembers';
 
 const field =
   'w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100';
@@ -69,7 +70,10 @@ type Props = {
   token: string | null;
   title: string;
   description?: string;
-  /** Main church: all denomination members; optional conference/church filters. Sub-church: one congregation. */
+  /**
+   * main: pick from a selected conference (required) and optional church.
+   * fixed-church: only members of that congregation.
+   */
   filterMode: 'main' | 'fixed-church';
   fixedChurchId?: string;
   fixedChurchName?: string;
@@ -105,78 +109,20 @@ export function LeadershipMemberPickerModal({
   const churchesForFilter = useMemo(() => {
     if (!isMain) return [];
     const subs = churches.filter((c) => c.churchType !== 'MAIN');
-    if (!conferenceId) return subs;
+    if (!conferenceId) return [];
     return subs.filter((c) => conferenceIdFromChurch(c) === conferenceId);
   }, [isMain, churches, conferenceId]);
 
-  const mergePastorDirectoryFallback = useCallback(
-    async (rows: RosterUser[]): Promise<RosterUser[]> => {
-      if (!token || pool !== 'pastors') return rows;
-      try {
-        type PastorRow = {
-          member?: RosterUser & { _id?: string };
-          church?: RosterUser['church'];
-        };
-        const directory = await apiFetch<PastorRow[] | Paginated<PastorRow>>(
-          '/api/superadmin/pastors?limit=3000',
-          { token }
-        );
-        const byId = new Map<string, RosterUser>();
-        for (const u of rows) {
-          const id = String(u.id || u._id || '');
-          if (id) byId.set(id, u);
-        }
-        for (const entry of unwrapPaginatedArray(directory)) {
-          const member = entry.member;
-          if (!member || typeof member !== 'object') continue;
-          const id = String(member._id || member.id || '');
-          if (!id || byId.has(id)) continue;
-          byId.set(id, {
-            ...member,
-            id,
-            _id: id,
-            memberCategory: member.memberCategory || 'PASTOR',
-            church: entry.church ?? member.church,
-          });
-        }
-        return [...byId.values()];
-      } catch {
-        return rows;
-      }
-    },
-    [token, pool]
-  );
-
-  const loadMainRoster = useCallback(async () => {
-    if (!token || !open || !isMain) return;
+  const loadFixedChurchMembers = useCallback(async () => {
+    if (!token || !open || isMain || !fixedChurchId) return;
     setLoadingMembers(true);
     setErr(null);
     try {
-      let rows: RosterUser[] = [];
-      const raw = await apiFetch<RosterUser[]>(`/api/superadmin/leadership-roster?pool=${pool}`, { token });
-      rows = Array.isArray(raw) ? raw : [];
-
-      if (pool === 'pastors') {
-        rows = await mergePastorDirectoryFallback(rows);
-      }
-
-      if (rows.length === 0) {
-        const params = new URLSearchParams({
-          role: 'ALL',
-          isActive: 'true',
-          limit: '3000',
-          memberCategory: pool === 'pastors' ? 'PASTOR' : 'LAY',
-        });
-        const fallback = await apiFetch<RosterUser[] | Paginated<RosterUser>>(
-          `/api/superadmin/users?${params.toString()}`,
-          { token }
-        );
-        rows = unwrapPaginatedArray(fallback);
-        if (pool === 'pastors') {
-          rows = await mergePastorDirectoryFallback(rows);
-        }
-      }
-
+      const rows = await fetchScopedMembers(token, {
+        churchId: fixedChurchId,
+        isActive: true,
+        memberCategory: pool === 'pastors' ? 'PASTOR' : 'LAY',
+      });
       setAllMembers(rows.map(mapUserToLeadershipOption).filter((m) => m.id));
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to load members');
@@ -184,32 +130,31 @@ export function LeadershipMemberPickerModal({
     } finally {
       setLoadingMembers(false);
     }
-  }, [token, open, isMain, pool, mergePastorDirectoryFallback]);
+  }, [token, open, isMain, fixedChurchId, pool]);
 
-  const loadFixedChurchMembers = useCallback(async () => {
-    if (!token || !open || isMain || !fixedChurchId) return;
+  const loadScopedMainMembers = useCallback(async () => {
+    if (!token || !open || !isMain) return;
+    if (!conferenceId && !churchId) {
+      setAllMembers([]);
+      return;
+    }
     setLoadingMembers(true);
     setErr(null);
     try {
-      const params = new URLSearchParams({
-        role: 'ALL',
-        isActive: 'true',
-        limit: '500',
-        churchId: fixedChurchId,
+      const rows = await fetchScopedMembers(token, {
+        conferenceId: churchId ? undefined : conferenceId || undefined,
+        churchId: churchId || undefined,
+        isActive: true,
         memberCategory: pool === 'pastors' ? 'PASTOR' : 'LAY',
       });
-      const raw = await apiFetch<AuthUser[] | Paginated<AuthUser>>(
-        `/api/superadmin/users?${params.toString()}`,
-        { token }
-      );
-      setAllMembers(unwrapPaginatedArray(raw).map(mapUserToLeadershipOption));
+      setAllMembers(rows.map(mapUserToLeadershipOption).filter((m) => m.id));
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to load members');
       setAllMembers([]);
     } finally {
       setLoadingMembers(false);
     }
-  }, [token, open, isMain, fixedChurchId, pool]);
+  }, [token, open, isMain, conferenceId, churchId, pool]);
 
   const loadReferences = useCallback(async () => {
     if (!token || !open || !isMain) return;
@@ -240,43 +185,36 @@ export function LeadershipMemberPickerModal({
     setErr(null);
     if (isMain) {
       void loadReferences();
-      void loadMainRoster();
     } else {
       void loadFixedChurchMembers();
     }
-  }, [open, isMain, loadReferences, loadMainRoster, loadFixedChurchMembers]);
+  }, [open, isMain, loadReferences, loadFixedChurchMembers]);
 
   useEffect(() => {
     if (!open || !isMain) return;
     setChurchId('');
   }, [open, isMain, conferenceId]);
 
-  const scopedMembers = useMemo(() => {
-    if (!isMain) return allMembers;
-    let rows = allMembers;
-    if (conferenceId) {
-      rows = rows.filter((m) => m.conferenceId === conferenceId);
-    }
-    if (churchId) {
-      rows = rows.filter((m) => m.churchId === churchId);
-    }
-    return rows;
-  }, [allMembers, isMain, conferenceId, churchId]);
+  useEffect(() => {
+    if (!open || !isMain) return;
+    void loadScopedMainMembers();
+  }, [open, isMain, loadScopedMainMembers]);
 
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return scopedMembers;
-    return scopedMembers.filter(
+    if (!q) return allMembers;
+    return allMembers.filter(
       (m) =>
         m.label.toLowerCase().includes(q) ||
         (m.churchName || '').toLowerCase().includes(q) ||
         m.id.toLowerCase().includes(q)
     );
-  }, [scopedMembers, search]);
+  }, [allMembers, search]);
 
   if (!open) return null;
 
-  const canListMembers = isMain ? allMembers.length > 0 || loadingMembers : Boolean(fixedChurchId);
+  const scopeReady = isMain ? Boolean(conferenceId || churchId) : Boolean(fixedChurchId);
+  const canListMembers = scopeReady;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-900/50 p-4 backdrop-blur-[1px]">
@@ -315,13 +253,13 @@ export function LeadershipMemberPickerModal({
           {isMain ? (
             <>
               <p className="text-xs text-neutral-600 dark:text-neutral-400">
-                All active congregation members in the system are listed below (including those registered at any
-                church). Use optional filters to narrow by conference or church.
+                Select a conference first. Only members belonging to that conference (or a chosen church within it)
+                are shown.
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-neutral-600 dark:text-neutral-400">
-                    Filter by conference (optional)
+                    Conference <span className="text-red-600">*</span>
                   </label>
                   <select
                     value={conferenceId}
@@ -329,7 +267,7 @@ export function LeadershipMemberPickerModal({
                     className={field}
                     disabled={loadingRefs}
                   >
-                    <option value="">All conferences</option>
+                    <option value="">Select conference…</option>
                     {conferences.map((c) => (
                       <option key={c._id} value={c._id}>
                         {c.name}
@@ -339,15 +277,15 @@ export function LeadershipMemberPickerModal({
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-neutral-600 dark:text-neutral-400">
-                    Filter by church (optional)
+                    Church (optional)
                   </label>
                   <select
                     value={churchId}
                     onChange={(e) => setChurchId(e.target.value)}
                     className={field}
-                    disabled={loadingRefs}
+                    disabled={loadingRefs || !conferenceId}
                   >
-                    <option value="">All churches</option>
+                    <option value="">{conferenceId ? 'All churches in conference' : 'Select conference first'}</option>
                     {churchesForFilter.map((c) => (
                       <option key={c._id} value={c._id}>
                         {c.name}
@@ -359,7 +297,11 @@ export function LeadershipMemberPickerModal({
             </>
           ) : (
             <p className="text-sm text-neutral-600 dark:text-neutral-400">
-              Congregation: <span className="font-medium text-neutral-900 dark:text-neutral-100">{fixedChurchName || '—'}</span>
+              Congregation:{' '}
+              <span className="font-medium text-neutral-900 dark:text-neutral-100">
+                {fixedChurchName || '—'}
+              </span>
+              . Only members of this church are listed.
             </p>
           )}
 
@@ -378,65 +320,68 @@ export function LeadershipMemberPickerModal({
                 disabled={!canListMembers && !loadingMembers}
               />
             </div>
-            {isMain && allMembers.length > 0 ? (
-              <p className="mt-1 text-[11px] text-neutral-500">
-                Showing {filteredMembers.length} of {scopedMembers.length} members
-                {scopedMembers.length !== allMembers.length ? ` (${allMembers.length} total in system)` : ''}
-              </p>
-            ) : null}
+            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+              {!scopeReady
+                ? isMain
+                  ? 'Choose a conference to load related members.'
+                  : 'No congregation selected.'
+                : loadingMembers
+                  ? 'Loading related members…'
+                  : `${filteredMembers.length} related member${filteredMembers.length === 1 ? '' : 's'}`}
+            </p>
           </div>
 
-          <div className="rounded-xl border border-neutral-200 dark:border-neutral-700">
+          <div className="max-h-64 overflow-y-auto rounded-lg border border-neutral-200 dark:border-neutral-700">
             {loadingMembers ? (
-              <div className="flex justify-center py-10">
-                <Loader2 className="size-7 animate-spin text-violet-600" />
+              <div className="flex justify-center py-8">
+                <Loader2 className="size-6 animate-spin text-violet-600" />
               </div>
-            ) : !canListMembers ? (
-              <p className="px-4 py-8 text-center text-sm text-neutral-500">No members available.</p>
+            ) : !scopeReady ? (
+              <p className="px-3 py-8 text-center text-sm text-neutral-500">
+                {isMain ? 'Select a conference to see members.' : 'No congregation context.'}
+              </p>
             ) : filteredMembers.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-neutral-500">
-                {allMembers.length === 0
-                  ? `No active ${pool === 'pastors' ? 'pastors' : 'lay members'} found in the system.`
-                  : scopedMembers.length === 0
-                    ? 'No members match the selected conference or church filters. Try clearing filters above.'
-                    : 'No members match your search.'}
+              <p className="px-3 py-8 text-center text-sm text-neutral-500">
+                No related members match your search.
               </p>
             ) : (
-              <ul className="max-h-64 divide-y divide-neutral-100 overflow-y-auto dark:divide-neutral-800">
-                {filteredMembers.map((m) => {
-                  const isSelected = selectedId === m.id;
-                  return (
-                    <li key={m.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelect(m);
-                          onClose();
-                        }}
-                        className={`flex w-full flex-col items-start gap-0.5 px-4 py-3 text-left text-sm transition hover:bg-violet-50 dark:hover:bg-violet-950/40 ${
-                          isSelected ? 'bg-violet-50/80 dark:bg-violet-950/30' : ''
-                        }`}
-                      >
-                        <span className="font-medium text-neutral-900 dark:text-neutral-100">{m.label}</span>
-                        {m.memberCategory ? (
-                          <span className="text-[10px] font-medium uppercase tracking-wide text-neutral-400">
-                            {m.memberCategory}
-                          </span>
-                        ) : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              filteredMembers.map((m) => {
+                const active = selectedId === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      onSelect(m);
+                      onClose();
+                    }}
+                    className={`flex w-full cursor-pointer flex-col items-start border-b border-neutral-100 px-3 py-2.5 text-left text-sm last:border-0 dark:border-neutral-800 ${
+                      active
+                        ? 'bg-violet-50 dark:bg-violet-950/40'
+                        : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'
+                    }`}
+                  >
+                    <span
+                      className={
+                        active
+                          ? 'font-medium text-violet-900 dark:text-violet-200'
+                          : 'text-neutral-900 dark:text-neutral-100'
+                      }
+                    >
+                      {m.label}
+                    </span>
+                  </button>
+                );
+              })
             )}
           </div>
         </div>
 
-        <div className="border-t border-neutral-200 bg-neutral-50 px-5 py-3 dark:border-neutral-700 dark:bg-neutral-950/50">
+        <div className="border-t border-neutral-200 px-5 py-3 dark:border-neutral-700">
           <button
             type="button"
             onClick={onClose}
-            className="w-full rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+            className="w-full cursor-pointer rounded-lg border border-neutral-300 bg-white py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           >
             Cancel
           </button>

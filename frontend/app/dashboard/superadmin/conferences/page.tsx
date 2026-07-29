@@ -166,8 +166,8 @@ export default function SuperadminConferencesPage() {
         conferenceId={leadershipConference?._id || ''}
         conferenceName={leadershipConference?.name || ''}
         token={token}
-        onSaved={() => {
-          load().catch(() => {});
+        onSaved={async () => {
+          await load();
         }}
       />
     </div>

@@ -252,6 +252,154 @@ async function getBudgetVsActualReport(req, res) {
   return res.json({ budget });
 }
 
+function mergeCategoryMaps(rows, map) {
+  for (const cat of rows || []) {
+    const key = String(cat.category || '').trim();
+    if (!key) continue;
+    const prev = map.get(key) || {
+      category: key,
+      budgetedAmount: 0,
+      actualAmount: 0,
+      variance: 0,
+      notes: '',
+    };
+    prev.budgetedAmount += Number(cat.budgetedAmount || 0);
+    map.set(key, prev);
+  }
+}
+
+/**
+ * Build / refresh a consolidated budget by summing congregation (CHURCH) budgets
+ * for the same year + period under Conference or National scope.
+ */
+async function consolidateFromChurches(req, res) {
+  if (req.user?.role === 'ADMIN') {
+    return res.status(403).json({ message: 'Only superadmin can generate consolidated budgets' });
+  }
+
+  const owner = await resolveBudgetOwner(req, res, { forCreate: true });
+  if (!owner) return;
+
+  if (owner.ownerType !== 'CONFERENCE' && owner.ownerType !== 'NATIONAL') {
+    return res.status(400).json({
+      message: 'Consolidate is only available for Conference or National budget owners',
+    });
+  }
+
+  const year = Number(req.body?.year || req.query?.year);
+  const period = String(req.body?.period || req.query?.period || 'Annual');
+  if (!Number.isFinite(year) || year < 2000) {
+    return res.status(400).json({ message: 'A valid year is required' });
+  }
+
+  let churchIds = [];
+  if (owner.ownerType === 'CONFERENCE') {
+    churchIds = await Church.find({ conference: owner.ownerId, isActive: { $ne: false } }).distinct('_id');
+  } else {
+    churchIds = await Church.find({ isActive: { $ne: false } }).distinct('_id');
+  }
+
+  if (churchIds.length === 0) {
+    return res.status(400).json({ message: 'No churches found for this scope' });
+  }
+
+  const churchBudgets = await Budget.find({
+    year,
+    period,
+    status: { $in: ['Draft', 'Approved', 'Active', 'Revised'] },
+    $or: [
+      { ownerType: 'CHURCH', ownerId: { $in: churchIds } },
+      { church: { $in: churchIds }, $or: [{ ownerType: { $exists: false } }, { ownerType: 'CHURCH' }] },
+    ],
+  }).lean();
+
+  if (churchBudgets.length === 0) {
+    return res.status(404).json({
+      message: `No congregation budgets found for ${year} ${period}. Create church budgets first, then consolidate.`,
+    });
+  }
+
+  const incomeMap = new Map();
+  const expenseMap = new Map();
+  for (const b of churchBudgets) {
+    mergeCategoryMaps(b.incomeCategories, incomeMap);
+    mergeCategoryMaps(b.expenseCategories, expenseMap);
+  }
+
+  const incomeCategories = [...incomeMap.values()].map((c) => ({
+    ...c,
+    budgetedAmount: Math.round(c.budgetedAmount * 100) / 100,
+  }));
+  const expenseCategories = [...expenseMap.values()].map((c) => ({
+    ...c,
+    budgetedAmount: Math.round(c.budgetedAmount * 100) / 100,
+  }));
+
+  const defaultName =
+    owner.ownerType === 'NATIONAL'
+      ? `National consolidated ${year} ${period}`
+      : `Conference consolidated ${year} ${period}`;
+  const name = String(req.body?.name || '').trim() || defaultName;
+  const replaceExisting = req.body?.replaceExisting === true || req.body?.replaceExisting === 'true';
+
+  let budget = await Budget.findOne({
+    ownerType: owner.ownerType,
+    ownerId: owner.ownerId,
+    year,
+    period,
+  }).sort({ updatedAt: -1 });
+
+  if (budget && !replaceExisting && budget.status !== 'Draft') {
+    return res.status(409).json({
+      message:
+        'A non-draft consolidated budget already exists for this period. Pass replaceExisting=true to overwrite category totals, or create a new period/year.',
+      budgetId: budget._id,
+    });
+  }
+
+  if (budget) {
+    budget.name = name;
+    budget.description = String(
+      req.body?.description ||
+        `Auto-summed from ${churchBudgets.length} congregation budget(s) on ${new Date().toISOString().slice(0, 10)}.`
+    );
+    budget.incomeCategories = incomeCategories;
+    budget.expenseCategories = expenseCategories;
+    budget.remarks = `Consolidated from ${churchBudgets.length} church budget(s).`;
+    budget.lastModifiedBy = req.user._id;
+    if (budget.status === 'Closed') budget.status = 'Draft';
+    await budget.save();
+  } else {
+    budget = await Budget.create({
+      ownerType: owner.ownerType,
+      ownerId: owner.ownerId,
+      church: null,
+      year,
+      period,
+      name,
+      description: String(
+        req.body?.description ||
+          `Auto-summed from ${churchBudgets.length} congregation budget(s) on ${new Date().toISOString().slice(0, 10)}.`
+      ),
+      currency: 'USD',
+      incomeCategories,
+      expenseCategories,
+      remarks: `Consolidated from ${churchBudgets.length} church budget(s).`,
+      status: 'Draft',
+      createdBy: req.user._id,
+      lastModifiedBy: req.user._id,
+    });
+  }
+
+  await budget.updateActuals();
+  return res.json({
+    budget,
+    sourceBudgetCount: churchBudgets.length,
+    churchCount: churchIds.length,
+    message: `Consolidated ${churchBudgets.length} congregation budget(s) into ${name}.`,
+  });
+}
+
 module.exports = {
   getBudgets,
   getBudgetById,
@@ -262,4 +410,5 @@ module.exports = {
   refreshBudgetActuals,
   getBudgetSummary,
   getBudgetVsActualReport,
+  consolidateFromChurches,
 };

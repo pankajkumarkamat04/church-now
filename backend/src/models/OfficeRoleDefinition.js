@@ -25,6 +25,8 @@ const officeRoleDefinitionSchema = new mongoose.Schema(
 officeRoleDefinitionSchema.index({ roleKey: 1, council: 1 }, { unique: true });
 
 module.exports = mongoose.model('OfficeRoleDefinition', officeRoleDefinitionSchema);
+
+/** Generic (non-council-scoped) seed roles used once when the collection is empty. */
 module.exports.DEFAULT_OFFICE_ROLES = [
   { roleKey: 'CYF_PRESIDENT', roleLabel: 'CYF President', sortOrder: 10 },
   { roleKey: 'CYF_VICE_PRESIDENT', roleLabel: 'CYF Vice President', sortOrder: 20 },
@@ -35,4 +37,17 @@ module.exports.DEFAULT_OFFICE_ROLES = [
   { roleKey: 'SECRETARY', roleLabel: 'Secretary', sortOrder: 70 },
   { roleKey: 'TREASURER', roleLabel: 'Treasurer', sortOrder: 80 },
   { roleKey: 'COMMITTEE_MEMBER', roleLabel: 'Committee Member', sortOrder: 90 },
+];
+
+/**
+ * Standard leadership offices created for every GlobalCouncil (CYF, Ruwadzano, etc.).
+ * roleKey is council-scoped via unique index (roleKey + council).
+ */
+module.exports.STANDARD_COUNCIL_OFFICE_ROLES = [
+  { roleKey: 'PRESIDENT', roleLabelSuffix: 'President', sortOrder: 10 },
+  { roleKey: 'VICE_PRESIDENT', roleLabelSuffix: 'Vice President', sortOrder: 20 },
+  { roleKey: 'SECRETARY', roleLabelSuffix: 'Secretary', sortOrder: 30 },
+  { roleKey: 'TREASURER', roleLabelSuffix: 'Treasurer', sortOrder: 40 },
+  { roleKey: 'ORGANISING_SECRETARY', roleLabelSuffix: 'Organising Secretary', sortOrder: 50 },
+  { roleKey: 'COMMITTEE_MEMBER', roleLabelSuffix: 'Committee Member', sortOrder: 60 },
 ];

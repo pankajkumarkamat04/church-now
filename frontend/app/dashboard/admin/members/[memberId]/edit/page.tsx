@@ -49,7 +49,6 @@ export default function AdminMemberEditPage() {
   const [address, setAddress] = useState<MemberAddress>(emptyAddress);
   const [idNumber, setIdNumber] = useState('');
   const [contactPhone, setContactPhone] = useState('');
-  const [isActive, setIsActive] = useState(true);
   const [memberBadgeType, setMemberBadgeType] = useState<'BADGED' | 'NON_BADGED'>('NON_BADGED');
   const [councils, setCouncils] = useState<Array<{ _id: string; name: string }>>([]);
   const [councilIds, setCouncilIds] = useState<string[]>([]);
@@ -77,7 +76,6 @@ export default function AdminMemberEditPage() {
     setAddress(p.address ? { ...emptyAddress, ...p.address } : emptyAddress);
     setIdNumber(p.idNumber || '');
     setContactPhone(p.contactPhone || '');
-    setIsActive(p.isActive !== false);
     setMemberBadgeType(p.memberBadgeType === 'BADGED' ? 'BADGED' : 'NON_BADGED');
     setCouncilIds(Array.isArray(p.councilIds) ? p.councilIds : []);
   }, [token, memberId]);
@@ -103,7 +101,7 @@ export default function AdminMemberEditPage() {
     }
   }, [user, token, memberId, load, loadCouncils]);
 
-  function memberPayload(activeOverride?: boolean) {
+  function memberPayload() {
     const pending = profile?.approvalStatus === 'PENDING';
     return {
       fullName,
@@ -120,9 +118,10 @@ export default function AdminMemberEditPage() {
       councilBadges,
       positionsHeld,
       address,
-      isActive: pending ? false : activeOverride !== undefined ? activeOverride : isActive,
       councilIds,
       memberBadgeType,
+      // Keep pending registrations inactive until approved.
+      ...(pending ? { isActive: false } : {}),
     };
   }
 
@@ -157,7 +156,7 @@ export default function AdminMemberEditPage() {
       await apiFetch(`/api/admin/members/${memberId}`, {
         method: 'PUT',
         token,
-        body: JSON.stringify(memberPayload(false)),
+        body: JSON.stringify(memberPayload()),
       });
       await apiFetch(`/api/admin/members/${memberId}/approve`, { method: 'PATCH', token });
       router.replace('/dashboard/admin/pending-approvals');
@@ -322,17 +321,15 @@ export default function AdminMemberEditPage() {
               />
             </div>
             {profile.approvalStatus === 'PENDING' ? null : (
-              <div className="sm:col-span-2 flex items-center gap-2 border-t border-neutral-100 pt-4">
-                <input
-                  id="isActive"
-                  type="checkbox"
-                  checked={isActive}
-                  onChange={(e) => setIsActive(e.target.checked)}
-                  className="size-4 rounded border-neutral-300"
-                />
-                <label htmlFor="isActive" className="text-sm text-neutral-800">
-                  Account active (member can sign in)
-                </label>
+              <div className="sm:col-span-2 space-y-3 border-t border-neutral-100 pt-4">
+                <p className="text-sm text-neutral-700">
+                  Account status:{' '}
+                  <span className="font-semibold">
+                    {profile.isActive === false ? 'Inactive' : 'Active'}
+                  </span>
+                  . Use Inactive / Activate (with a reason) from the member list or profile — changes are logged and
+                  members are never deleted.
+                </p>
               </div>
             )}
           </div>

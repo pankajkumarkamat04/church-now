@@ -65,7 +65,7 @@ type Props = {
   churchName: string;
   token: string | null;
   row: ChurchRecord | null;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
   /** When false, only render the form (for embedding in a page section). */
   showHeader?: boolean;
 };
@@ -190,7 +190,7 @@ export function ChurchLeadershipEditor({
         token,
         body: JSON.stringify({ localLeadership }),
       });
-      onSaved();
+      await Promise.resolve(onSaved());
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to save');
     } finally {
@@ -220,8 +220,8 @@ export function ChurchLeadershipEditor({
           <h2 className="text-lg font-semibold text-neutral-900">{churchName}</h2>
           <p className="mt-1 text-sm text-neutral-600">
             {isMainChurch
-              ? 'Assign officers from all active congregation members. The main church spiritual leader is assigned only from Pastor Management → Main Church Pastor.'
-              : 'Assign leaders from members of this congregation.'}
+              ? 'Assign officers from members of a selected conference (or church within it). Only related members are listed.'
+              : 'Assign leaders from members of this congregation only.'}
           </p>
         </div>
       ) : null}

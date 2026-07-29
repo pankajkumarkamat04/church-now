@@ -120,8 +120,23 @@ export type AuthUser = {
     name: string;
   }>;
   isActive?: boolean;
+  inactiveReason?: string | null;
+  inactiveReasonLabel?: string | null;
+  inactiveReasonNote?: string;
+  inactiveAt?: string | null;
+  statusHistory?: Array<{
+    id?: string;
+    action: 'ACTIVE' | 'INACTIVE';
+    reason: string;
+    reasonLabel?: string;
+    note?: string;
+    at?: string | null;
+    by?: { id?: string; fullName?: string; email?: string } | null;
+  }>;
   approvalStatus?: 'PENDING' | 'APPROVED';
   registrationSource?: 'SYSTEM' | 'SELF_SIGNUP';
+  privacyConsentAccepted?: boolean;
+  privacyConsentAcceptedAt?: string | null;
   walletBalance?: number;
   /** True when listed on any `Conference.localLeadership` slot (from `/api/auth/me`). */
   isConferenceLeader?: boolean;
@@ -209,11 +224,20 @@ export function clearAuth(): void {
   }
 }
 
+/** Append a timestamp so browsers / proxies don't serve a stale GET after mutations. */
+export function cacheBustUrl(path: string): string {
+  if (/[?&]_=\d+/.test(path)) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}_=${Date.now()}`;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit & { token?: string | null; timeoutMs?: number } = {}
 ): Promise<T> {
   const { token, timeoutMs, ...init } = options;
+  const method = String(init.method || 'GET').toUpperCase();
+  const requestPath = method === 'GET' ? cacheBustUrl(path) : path;
   const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const headers: HeadersInit = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
@@ -228,11 +252,14 @@ export async function apiFetch<T>(
     typeof timeoutMs === 'number' && timeoutMs > 0
       ? setTimeout(() => controller.abort(), timeoutMs)
       : null;
-  const res = await fetch(`${getApiBase()}${path}`, { ...init, headers, signal: controller.signal }).finally(
-    () => {
-      if (timeout) clearTimeout(timeout);
-    }
-  );
+  const res = await fetch(`${getApiBase()}${requestPath}`, {
+    ...init,
+    headers,
+    signal: controller.signal,
+    ...(method === 'GET' ? { cache: 'no-store' as RequestCache } : {}),
+  }).finally(() => {
+    if (timeout) clearTimeout(timeout);
+  });
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;

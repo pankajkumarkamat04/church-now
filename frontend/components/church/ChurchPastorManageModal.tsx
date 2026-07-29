@@ -62,9 +62,18 @@ type Props = {
   token: string | null;
   churchId: string;
   churchName: string;
+  /** Notify parent lists/tabs to refetch after assign/renew/transfer/remove. */
+  onRefresh?: () => void | Promise<void>;
 };
 
-export function ChurchPastorManageModal({ open, onClose, token, churchId, churchName }: Props) {
+export function ChurchPastorManageModal({
+  open,
+  onClose,
+  token,
+  churchId,
+  churchName,
+  onRefresh,
+}: Props) {
   const [rows, setRows] = useState<PastorTerm[]>([]);
   const [churches, setChurches] = useState<ChurchOption[]>([]);
   const [assignOpen, setAssignOpen] = useState(false);
@@ -79,13 +88,18 @@ export function ChurchPastorManageModal({ open, onClose, token, churchId, church
     if (!token || !churchId) return;
     const [termsRaw, allChurchesRaw] = await Promise.all([
       apiFetch<PastorTerm[] | Paginated<PastorTerm>>(
-        `/api/superadmin/pastor-terms?churchId=${encodeURIComponent(churchId)}&limit=200`,
+        `/api/superadmin/pastor-terms?churchId=${encodeURIComponent(churchId)}&limit=3000`,
         { token }
       ),
-      apiFetch<ChurchOption[] | Paginated<ChurchOption>>('/api/superadmin/churches?limit=500', { token }),
+      apiFetch<ChurchOption[] | Paginated<ChurchOption>>('/api/superadmin/sub-churches?limit=500', { token }),
     ]);
     setRows(unwrapPaginatedArray(termsRaw));
     setChurches(unwrapPaginatedArray(allChurchesRaw));
+  }
+
+  async function refreshAll() {
+    await load();
+    await Promise.resolve(onRefresh?.());
   }
 
   useEffect(() => {
@@ -99,7 +113,7 @@ export function ChurchPastorManageModal({ open, onClose, token, churchId, church
     setErr(null);
     try {
       await apiFetch(`/api/superadmin/pastor-terms/${termId}/renew`, { method: 'POST', token });
-      await load();
+      await refreshAll();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to renew term');
     } finally {
@@ -119,7 +133,7 @@ export function ChurchPastorManageModal({ open, onClose, token, churchId, church
         token,
         body: JSON.stringify({ toChurchId }),
       });
-      await load();
+      await refreshAll();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to transfer pastor');
     } finally {
@@ -137,7 +151,7 @@ export function ChurchPastorManageModal({ open, onClose, token, churchId, church
         token,
       });
       setRemoveTarget(null);
-      await load();
+      await refreshAll();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to remove spiritual leader');
     } finally {
@@ -271,16 +285,20 @@ export function ChurchPastorManageModal({ open, onClose, token, churchId, church
         token={token}
         churchId={churchId}
         mode="superadmin"
-        onSaved={() => {
-          load().catch(() => {});
+        onSaved={async () => {
+          await refreshAll();
         }}
       />
       <RemoveSpiritualLeaderModal
         open={!!removeTarget}
         target={removeTarget}
         busy={removeBusy}
+        error={removeTarget ? err : null}
         onClose={() => {
-          if (!removeBusy) setRemoveTarget(null);
+          if (!removeBusy) {
+            setRemoveTarget(null);
+            setErr(null);
+          }
         }}
         onConfirm={() => void confirmRemove()}
       />

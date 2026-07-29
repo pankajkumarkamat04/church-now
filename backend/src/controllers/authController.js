@@ -22,7 +22,17 @@ const GENERIC_FORGOT_MESSAGE =
  */
 async function register(req, res) {
   try {
-    const { email, password, churchId, conferenceIds, councilIds, firstName, surname, contactPhone } = req.body;
+    const {
+      email,
+      password,
+      churchId,
+      conferenceIds,
+      councilIds,
+      firstName,
+      surname,
+      contactPhone,
+      privacyConsent,
+    } = req.body;
     const incomingConferenceIds = Array.isArray(conferenceIds)
       ? conferenceIds
       : req.body.conferenceId
@@ -32,6 +42,16 @@ async function register(req, res) {
       return res.status(400).json({
         message:
           'Email, password, church selection, first name, surname, and contact phone are required',
+      });
+    }
+    const acceptedPrivacy =
+      privacyConsent === true ||
+      privacyConsent === 'true' ||
+      privacyConsent === 1 ||
+      privacyConsent === '1';
+    if (!acceptedPrivacy) {
+      return res.status(400).json({
+        message: 'You must accept the Privacy Policy to register',
       });
     }
     const passwordErr = validateNewPassword(password);
@@ -89,6 +109,7 @@ async function register(req, res) {
     }
     const normalizedFirstName = String(firstName).trim();
     const normalizedSurname = String(surname).trim();
+    const privacyConsentAcceptedAt = new Date();
     // Self-serve signup is always MEMBER; remaining profile details completed by admin later.
     const user = await User.create({
       email: email.toLowerCase().trim(),
@@ -112,6 +133,8 @@ async function register(req, res) {
       memberBadgeType: 'NON_BADGED',
       approvalStatus: 'PENDING',
       registrationSource: 'SELF_SIGNUP',
+      privacyConsentAccepted: true,
+      privacyConsentAcceptedAt,
       isActive: false,
       address: {},
     });
@@ -120,6 +143,7 @@ async function register(req, res) {
         'Registration submitted. Your church admin will approve your membership. After approval you can sign in and complete remaining profile details yourself.',
       requiresApproval: true,
       userId: user._id,
+      privacyConsentAcceptedAt,
     });
   } catch (err) {
     if (isMemberIdDuplicateKeyError(err)) {

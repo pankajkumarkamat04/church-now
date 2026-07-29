@@ -1,4 +1,5 @@
 const { GENDERS, MEMBER_CATEGORIES, MEMBER_BADGE_TYPES } = require('../models/User');
+const { reasonLabel, serializeStatusHistory } = require('./memberStatus');
 
 function normalizeMemberBadgeType(raw) {
   const v = String(raw ?? 'NON_BADGED')
@@ -149,8 +150,19 @@ function toProfileResponse(userDoc) {
     canAccessMemberPortal,
     adminChurches: Array.isArray(u.adminChurches) ? u.adminChurches : [],
     isActive: u.isActive,
+    inactiveReason: u.inactiveReason || null,
+    inactiveReasonLabel: u.inactiveReason ? reasonLabel('INACTIVE', u.inactiveReason) : null,
+    inactiveReasonNote: u.inactiveReasonNote || '',
+    inactiveAt: u.inactiveAt || null,
+    statusHistory: serializeStatusHistory(u.statusHistory),
     approvalStatus: u.approvalStatus || 'APPROVED',
     registrationSource: u.registrationSource || 'SYSTEM',
+    privacyConsentAccepted: Boolean(u.privacyConsentAccepted),
+    privacyConsentAcceptedAt: u.privacyConsentAcceptedAt
+      ? u.privacyConsentAcceptedAt instanceof Date
+        ? u.privacyConsentAcceptedAt.toISOString()
+        : new Date(u.privacyConsentAcceptedAt).toISOString()
+      : null,
     walletBalance: Number(u.walletBalance || 0),
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
@@ -404,7 +416,8 @@ function applyMemberProfilePatch(user, body, options = {}) {
   }
 
   if (allowAdminFields && body.isActive !== undefined) {
-    user.isActive = Boolean(body.isActive);
+    // Active/inactive with reason must go through setMemberStatus endpoints (keeps audit log).
+    // Ignore silent toggles on general profile update.
   }
 
   if (body.fullName === undefined) {

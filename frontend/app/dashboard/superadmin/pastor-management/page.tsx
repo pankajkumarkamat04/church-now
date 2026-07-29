@@ -201,8 +201,14 @@ function parseTabParam(value: string | null): Tab {
 }
 
 function removableLeaders(terms: PastorTerm[]): PastorTerm[] {
+  // Active term holders, church-leadership pointers, and PASTOR-category-only
+  // (directory pastors who are not yet on a formal term).
+  const activeStatuses = new Set(['ASSIGNED', 'RENEWED', 'TRANSFER_REQUIRED']);
   return terms.filter(
-    (t) => isLeadershipOnlyRow(t) || isCategoryOnlyRow(t) || t.status !== 'TRANSFERRED'
+    (t) =>
+      isLeadershipOnlyRow(t) ||
+      isCategoryOnlyRow(t) ||
+      activeStatuses.has(t.status)
   );
 }
 
@@ -213,7 +219,7 @@ function DirectoryTab({
 }: {
   records: PastorRecord[]; churches: ChurchOption[];
   selectedChurchId: string; setSelectedChurchId: (v: string) => void;
-  token: string | null; onRefresh: () => void;
+  token: string | null; onRefresh: () => void | Promise<void>;
 }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
@@ -247,7 +253,7 @@ function DirectoryTab({
     setBusy(recordId); setErr(null);
     try {
       await apiFetch(`/api/superadmin/pastors/${recordId}/toggle-active`, { method: 'POST', token });
-      onRefresh();
+      await Promise.resolve(onRefresh());
     } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); }
     finally { setBusy(null); }
   }
@@ -257,7 +263,7 @@ function DirectoryTab({
     setBusy(recordId); setErr(null);
     try {
       await apiFetch(`/api/superadmin/pastors/${recordId}`, { method: 'DELETE', token });
-      onRefresh();
+      await Promise.resolve(onRefresh());
     } catch (e) { setErr(e instanceof Error ? e.message : 'Failed to delete'); }
     finally { setBusy(null); }
   }
@@ -410,8 +416,8 @@ function UpgradeMemberTab({
 }: {
   churches: ChurchOption[];
   token: string | null;
-  onRefresh: () => void;
-  onRefreshTerms: () => void;
+  onRefresh: () => void | Promise<void>;
+  onRefreshTerms: () => void | Promise<void>;
 }) {
   const [selectedChurchId, setSelectedChurchId] = useState('');
   const [members, setMembers] = useState<MemberOption[]>([]);
@@ -472,8 +478,8 @@ function UpgradeMemberTab({
       );
       setUpgradeTarget(null);
       await loadMembers(selectedChurchId);
-      onRefresh();
-      onRefreshTerms();
+      await Promise.resolve(onRefresh());
+      await Promise.resolve(onRefreshTerms());
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to upgrade and assign term');
     } finally {
@@ -488,7 +494,7 @@ function UpgradeMemberTab({
       await apiFetch(`/api/superadmin/members/${userId}/grant-admin`, { method: 'POST', token });
       setSuccessMsg(`Admin access granted to ${fullName}.`);
       await loadMembers(selectedChurchId);
-      onRefresh();
+      await Promise.resolve(onRefresh());
     } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); }
     finally { setBusy(null); }
   }
@@ -500,7 +506,7 @@ function UpgradeMemberTab({
       await apiFetch(`/api/superadmin/members/${userId}/revoke-admin`, { method: 'POST', token });
       setSuccessMsg(`Admin access revoked from ${fullName}.`);
       await loadMembers(selectedChurchId);
-      onRefresh();
+      await Promise.resolve(onRefresh());
     } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); }
     finally { setBusy(null); }
   }
@@ -637,14 +643,14 @@ function TermsTab({
   terms,
   churches,
   token,
-  onRefreshTerms,
+  onRefreshAll,
   setAssignOpen,
   setAssignChurchId,
 }: {
   terms: PastorTerm[];
   churches: ChurchOption[];
   token: string | null;
-  onRefreshTerms: () => void;
+  onRefreshAll: () => Promise<void>;
   setAssignOpen: (v: boolean) => void;
   setAssignChurchId: (id: string) => void;
 }) {
@@ -675,7 +681,7 @@ function TermsTab({
     setBusyId(termId); setErr(null);
     try {
       await apiFetch(`/api/superadmin/pastor-terms/${termId}/renew`, { method: 'POST', token });
-      onRefreshTerms();
+      await onRefreshAll();
     } catch (e) { setErr(e instanceof Error ? e.message : 'Failed to renew'); }
     finally { setBusyId(null); }
   }
@@ -689,7 +695,7 @@ function TermsTab({
         body: JSON.stringify({ toChurchId: transferTo[termId] }),
       });
       setTransferTo((p) => { const n = { ...p }; delete n[termId]; return n; });
-      onRefreshTerms();
+      await onRefreshAll();
     } catch (e) { setErr(e instanceof Error ? e.message : 'Failed to transfer'); }
     finally { setBusyId(null); }
   }
@@ -703,16 +709,13 @@ function TermsTab({
     );
 
   function openAssignModal() {
-    if (!churchFilter) {
-      setErr('Select a church in the filter first, then assign a term.');
-      return;
-    }
-    if (churchHasActive(churchFilter)) {
+    // Prefer filter selection as a prefill; otherwise user picks church inside the modal.
+    setErr(null);
+    if (churchFilter && churchHasActive(churchFilter)) {
       setErr('This church already has an active term. Renew or transfer the current leader first.');
       return;
     }
-    setErr(null);
-    setAssignChurchId(churchFilter);
+    setAssignChurchId(churchFilter || '');
     setAssignOpen(true);
   }
 
@@ -721,19 +724,35 @@ function TermsTab({
       {err && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">{err}</p>}
 
       <div className={toolbarRow}>
-        <select value={churchFilter} onChange={(e) => { setChurchFilter(e.target.value); setPage(1); }} className={`${toolbarControl} sm:max-w-xs ${field}`}>
-          <option value="">All sub-churches</option>
-          {churches.map((c) => (
-            <option key={c._id} value={c._id}>{c.name}</option>
-          ))}
-        </select>
-        <button type="button" onClick={openAssignModal} className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500">
+        <div className="min-w-0 flex-1 sm:max-w-xs">
+          <label className="mb-1 block text-xs font-medium text-neutral-600">Filter table by church</label>
+          <select
+            value={churchFilter}
+            onChange={(e) => {
+              setChurchFilter(e.target.value);
+              setPage(1);
+            }}
+            className={`${toolbarControl} w-full ${field}`}
+          >
+            <option value="">All sub-churches</option>
+            {churches.map((c) => (
+              <option key={c._id} value={c._id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={openAssignModal}
+          className="cursor-pointer rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 sm:mt-5"
+        >
           + Assign term (1 or 4 years)
         </button>
       </div>
       <p className="text-xs text-neutral-500">
-        Main church pastor is managed on the <strong>Main Church Pastor</strong> tab (sub-church pastors only). Other
-        leaders set only in church leadership (no term dates yet) show as &quot;Church leadership&quot;.
+        Use <strong>Assign term</strong> to choose a church and pastor in the dialog. The filter above only narrows this
+        table. Main church pastor is managed on the <strong>Main Church Pastor</strong> tab.
       </p>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -878,12 +897,12 @@ function RemoveLeadersTab({
   terms,
   churches,
   token,
-  onRefreshTerms,
+  onRefreshAll,
 }: {
   terms: PastorTerm[];
   churches: ChurchOption[];
   token: string | null;
-  onRefreshTerms: () => void;
+  onRefreshAll: () => Promise<void>;
 }) {
   const [churchFilter, setChurchFilter] = useState('');
   const [removeTarget, setRemoveTarget] = useState<SpiritualLeaderRemoveTarget | null>(null);
@@ -913,7 +932,7 @@ function RemoveLeadersTab({
         token,
       });
       setRemoveTarget(null);
-      onRefreshTerms();
+      await onRefreshAll();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to remove spiritual leader');
     } finally {
@@ -926,9 +945,9 @@ function RemoveLeadersTab({
       <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900/50 dark:bg-red-950/30">
         <p className="text-sm font-medium text-red-900 dark:text-red-200">Remove a spiritual leader</p>
         <p className="mt-1 text-xs text-red-800/90 dark:text-red-300/90">
-          Select a leader below and click Remove leader. Sub-churches only — use the{' '}
-          <strong>Main Church Pastor</strong> tab for the denomination main church. This clears the spiritual pastor role
-          and deletes the term record when applicable.
+          Lists active term holders, church leadership assignments, and PASTOR-category members (including those in
+          Pastor Directory who are not on a formal term yet). Sub-churches only — use{' '}
+          <strong>Main Church Pastor</strong> for the denomination main church.
         </p>
       </div>
 
@@ -1017,8 +1036,11 @@ function RemoveLeadersTab({
                   <td className="px-4 py-3 text-right">
                     <button
                       type="button"
-                      onClick={() => setRemoveTarget(buildRemoveTarget(t, churches))}
-                      className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+                      onClick={() => {
+                        setErr(null);
+                        setRemoveTarget(buildRemoveTarget(t, churches));
+                      }}
+                      className="cursor-pointer rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
                     >
                       Remove leader
                     </button>
@@ -1030,7 +1052,8 @@ function RemoveLeadersTab({
         </table>
         {filtered.length === 0 && (
           <p className="px-4 py-10 text-center text-sm text-neutral-500">
-            No active spiritual leaders to remove. Assign leaders on the Pastors / Spiritual leaders tab first.
+            No active spiritual leaders or PASTOR-category members to remove. Assign or upgrade someone first, then
+            return here.
           </p>
         )}
       </div>
@@ -1052,8 +1075,12 @@ function RemoveLeadersTab({
         open={!!removeTarget}
         target={removeTarget}
         busy={removeBusy}
+        error={err}
         onClose={() => {
-          if (!removeBusy) setRemoveTarget(null);
+          if (!removeBusy) {
+            setRemoveTarget(null);
+            setErr(null);
+          }
         }}
         onConfirm={() => void confirmRemove()}
       />
@@ -1076,6 +1103,7 @@ function SuperadminPastorManagementPageInner() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [pageErr, setPageErr] = useState<string | null>(null);
   const [mainChurchId, setMainChurchId] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const subChurches = useMemo(() => subChurchesOnly(churches), [churches]);
 
@@ -1104,31 +1132,46 @@ function SuperadminPastorManagementPageInner() {
     if (!loading && (!user || !canAccessSuperadminPanel(user.role))) router.replace('/login');
   }, [loading, user, router]);
 
-  async function loadRecords() {
+  const loadRecords = useCallback(async () => {
     if (!token || !canAccessSuperadminPanel(user?.role)) return;
-    try {
-      const res = await apiFetch<PastorRecord[] | Paginated<PastorRecord>>('/api/superadmin/pastors?limit=200', { token });
-      setRecords(excludeMainChurchRows(unwrapPaginatedArray(res), mainChurchId));
-    } catch { /* ignore */ }
-  }
+    const res = await apiFetch<PastorRecord[] | Paginated<PastorRecord>>(
+      `/api/superadmin/pastors?limit=3000&_=${Date.now()}`,
+      { token }
+    );
+    setRecords(excludeMainChurchRows(unwrapPaginatedArray(res), mainChurchId));
+  }, [token, user?.role, mainChurchId]);
 
-  async function loadTerms() {
+  const loadTerms = useCallback(async () => {
     if (!token || !canAccessSuperadminPanel(user?.role)) return;
-    try {
-      const res = await apiFetch<PastorTerm[] | Paginated<PastorTerm>>('/api/superadmin/pastor-terms?limit=200', { token });
-      setTerms(excludeMainChurchRows(unwrapPaginatedArray(res), mainChurchId));
-    } catch { /* ignore */ }
-  }
+    const res = await apiFetch<PastorTerm[] | Paginated<PastorTerm>>(
+      `/api/superadmin/pastor-terms?limit=3000&_=${Date.now()}`,
+      { token }
+    );
+    setTerms(excludeMainChurchRows(unwrapPaginatedArray(res), mainChurchId));
+  }, [token, user?.role, mainChurchId]);
+
+  const refreshAll = useCallback(async () => {
+    if (!token || !canAccessSuperadminPanel(user?.role)) return;
+    await Promise.all([loadRecords(), loadTerms()]);
+    setRefreshKey((k) => k + 1);
+  }, [token, user?.role, loadRecords, loadTerms]);
 
   useEffect(() => {
     async function init() {
       if (!token || !canAccessSuperadminPanel(user?.role)) return;
       try {
+        const ts = Date.now();
         const [subChurchRes, mainRes, pastorRes, termRes] = await Promise.all([
-          apiFetch<ChurchOption[] | Paginated<ChurchOption>>('/api/superadmin/sub-churches?limit=500', { token }),
-          apiFetch<ChurchOption[]>('/api/superadmin/main-churches', { token }),
-          apiFetch<PastorRecord[] | Paginated<PastorRecord>>('/api/superadmin/pastors?limit=200', { token }),
-          apiFetch<PastorTerm[] | Paginated<PastorTerm>>('/api/superadmin/pastor-terms?limit=200', { token }),
+          apiFetch<ChurchOption[] | Paginated<ChurchOption>>(`/api/superadmin/sub-churches?limit=500&_=${ts}`, {
+            token,
+          }),
+          apiFetch<ChurchOption[]>(`/api/superadmin/main-churches?_=${ts}`, { token }),
+          apiFetch<PastorRecord[] | Paginated<PastorRecord>>(`/api/superadmin/pastors?limit=3000&_=${ts}`, {
+            token,
+          }),
+          apiFetch<PastorTerm[] | Paginated<PastorTerm>>(`/api/superadmin/pastor-terms?limit=3000&_=${ts}`, {
+            token,
+          }),
         ]);
         const mainList = Array.isArray(mainRes) ? mainRes : [];
         const mainId = mainList[0]?._id ? String(mainList[0]._id) : '';
@@ -1141,14 +1184,18 @@ function SuperadminPastorManagementPageInner() {
         setPageErr(msg);
       }
     }
-    init();
+    void init();
   }, [token, user]);
 
   useEffect(() => {
-    if ((tab === 'remove' || tab === 'terms') && token && canAccessSuperadminPanel(user?.role)) {
-      void loadTerms();
+    if (
+      (tab === 'remove' || tab === 'terms' || tab === 'directory' || tab === 'upgrade' || tab === 'main-pastor') &&
+      token &&
+      canAccessSuperadminPanel(user?.role)
+    ) {
+      void refreshAll();
     }
-  }, [tab, token, user?.role]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!user || !canAccessSuperadminPanel(user.role)) return null;
 
@@ -1185,27 +1232,37 @@ function SuperadminPastorManagementPageInner() {
       </DashboardTabs>
 
       {tab === 'directory' && (
-        <DirectoryTab records={records} churches={subChurches}
-          selectedChurchId={selectedChurchId} setSelectedChurchId={setSelectedChurchId}
-          token={token} onRefresh={() => void loadRecords()} />
+        <DirectoryTab
+          records={records}
+          churches={subChurches}
+          selectedChurchId={selectedChurchId}
+          setSelectedChurchId={setSelectedChurchId}
+          token={token}
+          onRefresh={refreshAll}
+        />
       )}
       {tab === 'upgrade' && (
         <SubChurchPastorsTab
           churches={subChurches}
           token={token}
-          onRefresh={() => void loadRecords()}
-          onRefreshTerms={() => void loadTerms()}
+          onRefresh={refreshAll}
+          onRefreshTerms={refreshAll}
+          refreshKey={refreshKey}
         />
       )}
       {tab === 'main-pastor' && (
-        <MainChurchPastorTab token={token} onRefreshTerms={() => void loadTerms()} />
+        <MainChurchPastorTab
+          token={token}
+          refreshKey={refreshKey}
+          onRefreshTerms={refreshAll}
+        />
       )}
       {tab === 'terms' && (
         <TermsTab
           terms={terms}
           churches={subChurches}
           token={token}
-          onRefreshTerms={() => void loadTerms()}
+          onRefreshAll={refreshAll}
           setAssignOpen={setAssignOpen}
           setAssignChurchId={setAssignChurchId}
         />
@@ -1215,7 +1272,7 @@ function SuperadminPastorManagementPageInner() {
           terms={terms}
           churches={subChurches}
           token={token}
-          onRefreshTerms={() => void loadTerms()}
+          onRefreshAll={refreshAll}
         />
       )}
 
@@ -1223,9 +1280,10 @@ function SuperadminPastorManagementPageInner() {
         open={assignOpen}
         onClose={() => setAssignOpen(false)}
         token={token}
-        churchId={assignChurchId || selectedChurchId}
+        churchId={assignChurchId}
+        churches={subChurches}
         mode="superadmin"
-        onSaved={() => void loadTerms()}
+        onSaved={refreshAll}
       />
     </DashboardPageShell>
   );

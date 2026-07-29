@@ -1,5 +1,5 @@
 const OfficeRoleDefinition = require('../models/OfficeRoleDefinition');
-const { DEFAULT_OFFICE_ROLES } = OfficeRoleDefinition;
+const { DEFAULT_OFFICE_ROLES, STANDARD_COUNCIL_OFFICE_ROLES } = OfficeRoleDefinition;
 const OfficeAssignment = require('../models/OfficeAssignment');
 const GlobalCouncil = require('../models/GlobalCouncil');
 const CouncilRegion = require('../models/CouncilRegion');
@@ -13,6 +13,60 @@ async function ensureDefaultOfficeRoles() {
   );
 }
 
+/**
+ * Ensure every GlobalCouncil has the standard leadership offices
+ * (President, VP, Secretary, Treasurer, Organising Secretary, Committee).
+ */
+async function ensureCouncilOfficeRoles(councilId) {
+  const council = await GlobalCouncil.findById(councilId).select('name abbreviation').lean();
+  if (!council) return { created: 0, roles: [] };
+
+  const labelPrefix = String(council.abbreviation || council.name || 'Council').trim();
+  let created = 0;
+  for (const def of STANDARD_COUNCIL_OFFICE_ROLES) {
+    const roleLabel = `${labelPrefix} ${def.roleLabelSuffix}`;
+    const existing = await OfficeRoleDefinition.findOne({
+      roleKey: def.roleKey,
+      council: council._id,
+    }).select('_id');
+    if (existing) {
+      // Keep labels in sync with current abbreviation/name when role already exists.
+      await OfficeRoleDefinition.updateOne(
+        { _id: existing._id },
+        { $set: { roleLabel, sortOrder: def.sortOrder, isActive: true } }
+      );
+      continue;
+    }
+    try {
+      await OfficeRoleDefinition.create({
+        roleKey: def.roleKey,
+        roleLabel,
+        council: council._id,
+        sortOrder: def.sortOrder,
+        isActive: true,
+      });
+      created += 1;
+    } catch (err) {
+      if (err?.code !== 11000) throw err;
+    }
+  }
+
+  const roles = await OfficeRoleDefinition.find({ council: council._id, isActive: true })
+    .sort({ sortOrder: 1, roleLabel: 1 })
+    .lean();
+  return { created, roles };
+}
+
+async function ensureAllCouncilOfficeRoles() {
+  const councils = await GlobalCouncil.find({}).select('_id').lean();
+  let created = 0;
+  for (const c of councils) {
+    const result = await ensureCouncilOfficeRoles(c._id);
+    created += result.created;
+  }
+  return { councilCount: councils.length, created };
+}
+
 async function listOfficeRoles(req, res) {
   try {
     await ensureDefaultOfficeRoles();
@@ -20,10 +74,25 @@ async function listOfficeRoles(req, res) {
     const includeInactive =
       String(req.query.includeInactive || '') === '1' || String(req.query.all || '') === '1';
     const councilId = String(req.query.councilId || '').trim();
+    const ensure =
+      String(req.query.ensure || '') === '1' || String(req.query.ensureCouncilRoles || '') === '1';
+    const councilOnly =
+      String(req.query.councilOnly || '') === '1' || String(req.query.scopedOnly || '') === '1';
+
+    if (ensure && councilId) {
+      await ensureCouncilOfficeRoles(councilId);
+    } else if (ensure && !councilId) {
+      await ensureAllCouncilOfficeRoles();
+    }
+
     const filter = {};
     if (!includeInactive) filter.isActive = true;
     if (councilId) {
-      filter.$or = [{ council: councilId }, { council: null }];
+      if (councilOnly) {
+        filter.council = councilId;
+      } else {
+        filter.$or = [{ council: councilId }, { council: null }];
+      }
     }
     const rows = await OfficeRoleDefinition.find(filter)
       .populate('council', 'name abbreviation')
@@ -33,6 +102,28 @@ async function listOfficeRoles(req, res) {
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'Failed to list office roles' });
+  }
+}
+
+async function ensureCouncilRoles(req, res) {
+  try {
+    const councilId = String(req.params.councilId || req.body?.councilId || '').trim();
+    if (!councilId) return res.status(400).json({ message: 'councilId is required' });
+    const council = await GlobalCouncil.findById(councilId).select('_id name abbreviation');
+    if (!council) return res.status(404).json({ message: 'Council not found' });
+    const result = await ensureCouncilOfficeRoles(council._id);
+    return res.json({
+      council: { _id: council._id, name: council.name, abbreviation: council.abbreviation },
+      created: result.created,
+      roles: result.roles,
+      message:
+        result.created > 0
+          ? `Created ${result.created} leadership office(s) for ${council.abbreviation || council.name}`
+          : `Leadership offices already set for ${council.abbreviation || council.name}`,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Failed to ensure council office roles' });
   }
 }
 
@@ -250,4 +341,7 @@ module.exports = {
   updateAssignment,
   deleteAssignment,
   ensureDefaultOfficeRoles,
+  ensureCouncilOfficeRoles,
+  ensureAllCouncilOfficeRoles,
+  ensureCouncilRoles,
 };

@@ -3,9 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { KeyRound, Loader2, Pencil, UserCheck } from 'lucide-react';
+import { KeyRound, Loader2, Pencil, UserCheck, UserX } from 'lucide-react';
 import { ResetUserPasswordModal } from '@/components/users/ResetUserPasswordModal';
 import { RegistrationApprovalModal } from '@/components/members/RegistrationApprovalModal';
+import { MemberStatusHistory } from '@/components/members/MemberStatusHistory';
+import {
+  MemberStatusModal,
+  type MemberStatusTarget,
+} from '@/components/members/MemberStatusModal';
 import { apiFetch, type AuthUser } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -42,6 +47,10 @@ export default function SuperadminUserViewPage() {
   const [loadBusy, setLoadBusy] = useState(true);
   const [resetOpen, setResetOpen] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
+  const [statusTarget, setStatusTarget] = useState<MemberStatusTarget | null>(null);
+  const [statusMode, setStatusMode] = useState<'inactive' | 'active'>('inactive');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusErr, setStatusErr] = useState<string | null>(null);
 
   const backHref = returnTo || '/dashboard/superadmin/users';
   const editHref = `/dashboard/superadmin/users/${userId}/edit${
@@ -74,6 +83,29 @@ export default function SuperadminUserViewPage() {
       load().catch(() => {});
     }
   }, [user, token, userId, load]);
+
+  async function confirmStatusChange(payload: { reason: string; note: string }) {
+    if (!token || !statusTarget) return;
+    setStatusBusy(true);
+    setStatusErr(null);
+    try {
+      await apiFetch(`/api/superadmin/users/${statusTarget.id}/status`, {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify({
+          isActive: statusMode === 'active',
+          reason: payload.reason,
+          note: payload.note,
+        }),
+      });
+      setStatusTarget(null);
+      await load();
+    } catch (e) {
+      setStatusErr(e instanceof Error ? e.message : 'Failed to update status');
+    } finally {
+      setStatusBusy(false);
+    }
+  }
 
   if (!user || user.role !== 'SUPERADMIN') return null;
 
@@ -141,6 +173,32 @@ export default function SuperadminUserViewPage() {
             >
               <KeyRound className="size-4" aria-hidden />
               Reset password
+            </button>
+          ) : null}
+          {profile.role !== 'SUPERADMIN' && profile.id !== user.id ? (
+            <button
+              type="button"
+              onClick={() => {
+                setStatusMode(profile.isActive === false ? 'active' : 'inactive');
+                setStatusErr(null);
+                setStatusTarget({
+                  id: userId,
+                  name: profile.fullName || profile.name || profile.email,
+                  email: profile.email,
+                });
+              }}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium shadow-sm ${
+                profile.isActive === false
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                  : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              {profile.isActive === false ? (
+                <UserCheck className="size-4" aria-hidden />
+              ) : (
+                <UserX className="size-4" aria-hidden />
+              )}
+              {profile.isActive === false ? 'Activate' : 'Mark inactive'}
             </button>
           ) : null}
         </div>
@@ -224,6 +282,17 @@ export default function SuperadminUserViewPage() {
                     : 'Active'}
               </dd>
             </div>
+            {profile.privacyConsentAcceptedAt ? (
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-medium text-neutral-500">Privacy policy consent</dt>
+                <dd className="mt-0.5 text-sm text-neutral-900">
+                  Accepted · {formatDate(profile.privacyConsentAcceptedAt)}
+                  <span className="ml-1 text-xs text-neutral-500">
+                    ({new Date(profile.privacyConsentAcceptedAt).toLocaleTimeString()})
+                  </span>
+                </dd>
+              </div>
+            ) : null}
           </dl>
         </section>
 
@@ -235,6 +304,14 @@ export default function SuperadminUserViewPage() {
             </p>
           </section>
         ) : null}
+
+        <MemberStatusHistory
+          history={profile.statusHistory}
+          isActive={profile.isActive !== false}
+          inactiveReasonLabel={profile.inactiveReasonLabel}
+          inactiveReasonNote={profile.inactiveReasonNote}
+          inactiveAt={profile.inactiveAt}
+        />
       </div>
 
       {token && profile && resetOpen ? (
@@ -257,11 +334,26 @@ export default function SuperadminUserViewPage() {
           memberLabel={profile.fullName || profile.name || profile.email}
           mode="superadmin"
           accent="violet"
-          onCompleted={() => {
-            void load();
+          onCompleted={async () => {
+            await load();
           }}
         />
       ) : null}
+      <MemberStatusModal
+        open={!!statusTarget}
+        mode={statusMode}
+        target={statusTarget}
+        busy={statusBusy}
+        error={statusErr}
+        accent="violet"
+        onClose={() => {
+          if (!statusBusy) {
+            setStatusTarget(null);
+            setStatusErr(null);
+          }
+        }}
+        onConfirm={confirmStatusChange}
+      />
     </div>
   );
 }

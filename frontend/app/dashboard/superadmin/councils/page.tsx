@@ -67,7 +67,8 @@ export default function SuperadminCouncilsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-900 sm:text-3xl">Councils</h1>
           <p className="mt-1 text-sm text-neutral-600">
-            Create, edit, activate, or delete global councils. Member forms load these dynamically — nothing is hardcoded.
+            Create, edit, activate, or delete global councils. Each council (CYF, Ruwadzano, etc.) gets its own
+            leadership offices — open Leadership to assign officers.
           </p>
         </div>
         <Link
@@ -107,6 +108,9 @@ export default function SuperadminCouncilsPage() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">
+                    <Link href={`/dashboard/superadmin/councils/${row._id}/leadership`} className={btn}>
+                      Leadership
+                    </Link>
                     <Link href={`/dashboard/superadmin/councils/${row._id}/regions`} className={btn}>
                       Regions
                     </Link>

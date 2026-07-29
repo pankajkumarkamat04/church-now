@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Eye, KeyRound, Pencil, Plus, UserX } from 'lucide-react';
+import { CheckCircle2, Eye, KeyRound, Pencil, Plus, UserCheck, UserX } from 'lucide-react';
 import { ResetUserPasswordModal } from '@/components/users/ResetUserPasswordModal';
+import {
+  MemberStatusModal,
+  type MemberStatusTarget,
+} from '@/components/members/MemberStatusModal';
 import { apiFetch, type AuthUser } from '@/lib/api';
 import { inputBtn } from '@/lib/uiClasses';
 import { useAuth } from '@/contexts/AuthContext';
@@ -46,6 +50,10 @@ export default function AdminMembersListPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [resetTarget, setResetTarget] = useState<{ id: string; email: string; name: string } | null>(null);
+  const [statusTarget, setStatusTarget] = useState<MemberStatusTarget | null>(null);
+  const [statusMode, setStatusMode] = useState<'inactive' | 'active'>('inactive');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusErr, setStatusErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -90,22 +98,26 @@ export default function AdminMembersListPage() {
     loadReferences();
   }, [token, user]);
 
-  async function deactivate(memberId: string) {
-    if (!token || !window.confirm('Deactivate this member? They will not be able to sign in.')) {
-      return;
-    }
-    setBusyId(memberId);
-    setErr(null);
+  async function confirmStatusChange(payload: { reason: string; note: string }) {
+    if (!token || !statusTarget) return;
+    setStatusBusy(true);
+    setStatusErr(null);
     try {
-      await apiFetch(`/api/admin/members/${memberId}/deactivate`, {
+      await apiFetch(`/api/admin/members/${statusTarget.id}/status`, {
         method: 'PATCH',
         token,
+        body: JSON.stringify({
+          isActive: statusMode === 'active',
+          reason: payload.reason,
+          note: payload.note,
+        }),
       });
+      setStatusTarget(null);
       await load();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Failed');
+      setStatusErr(e instanceof Error ? e.message : 'Failed to update status');
     } finally {
-      setBusyId(null);
+      setStatusBusy(false);
     }
   }
 
@@ -258,7 +270,34 @@ export default function AdminMembersListPage() {
                     <KeyRound className="mr-1 size-3.5" />Reset password
                   </button>
                 ) : null}
-                {m.role === 'MEMBER' && m.isActive !== false ? <button type="button" disabled={busyId === m.id} onClick={() => deactivate(m.id)} className={`${inputBtn} text-amber-800 border-amber-200 hover:bg-amber-50`}><UserX className="mr-1 size-3.5" />{busyId === m.id ? '…' : 'Deactivate'}</button> : null}
+                {m.role === 'MEMBER' && m.isActive !== false ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusErr(null);
+                      setStatusMode('inactive');
+                      setStatusTarget({ id: m.id, name: m.fullName || m.name || m.email, email: m.email });
+                    }}
+                    className={`${inputBtn} border-amber-200 text-amber-800 hover:bg-amber-50`}
+                  >
+                    <UserX className="mr-1 size-3.5" />
+                    Inactive
+                  </button>
+                ) : null}
+                {m.role === 'MEMBER' && m.isActive === false ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusErr(null);
+                      setStatusMode('active');
+                      setStatusTarget({ id: m.id, name: m.fullName || m.name || m.email, email: m.email });
+                    }}
+                    className={`${inputBtn} border-emerald-200 text-emerald-800 hover:bg-emerald-50`}
+                  >
+                    <UserCheck className="mr-1 size-3.5" />
+                    Activate
+                  </button>
+                ) : null}
                 {m.role === 'MEMBER' && m.approvalStatus === 'PENDING' ? <button type="button" disabled={busyId === m.id} onClick={() => approve(m.id)} className={`${inputBtn} border-emerald-200 text-emerald-800 hover:bg-emerald-50`}><CheckCircle2 className="mr-1 size-3.5" />{busyId === m.id ? '…' : 'Approve'}</button> : null}
               </div>
             </div>
@@ -362,12 +401,37 @@ export default function AdminMembersListPage() {
                       {m.role === 'MEMBER' && m.isActive !== false ? (
                         <button
                           type="button"
-                          disabled={busyId === m.id}
-                          onClick={() => deactivate(m.id)}
-                          className={`${inputBtn} text-amber-800 border-amber-200 hover:bg-amber-50`}
+                          onClick={() => {
+                            setStatusErr(null);
+                            setStatusMode('inactive');
+                            setStatusTarget({
+                              id: m.id,
+                              name: m.fullName || m.name || m.email,
+                              email: m.email,
+                            });
+                          }}
+                          className={`${inputBtn} border-amber-200 text-amber-800 hover:bg-amber-50`}
                         >
                           <UserX className="mr-1 size-3.5" aria-hidden />
-                          {busyId === m.id ? '…' : 'Deactivate'}
+                          Inactive
+                        </button>
+                      ) : null}
+                      {m.role === 'MEMBER' && m.isActive === false ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatusErr(null);
+                            setStatusMode('active');
+                            setStatusTarget({
+                              id: m.id,
+                              name: m.fullName || m.name || m.email,
+                              email: m.email,
+                            });
+                          }}
+                          className={`${inputBtn} border-emerald-200 text-emerald-800 hover:bg-emerald-50`}
+                        >
+                          <UserCheck className="mr-1 size-3.5" aria-hidden />
+                          Activate
                         </button>
                       ) : null}
                       {m.role === 'MEMBER' && m.approvalStatus === 'PENDING' ? (
@@ -415,6 +479,21 @@ export default function AdminMembersListPage() {
           accent="sky"
         />
       ) : null}
+      <MemberStatusModal
+        open={!!statusTarget}
+        mode={statusMode}
+        target={statusTarget}
+        busy={statusBusy}
+        error={statusErr}
+        accent="sky"
+        onClose={() => {
+          if (!statusBusy) {
+            setStatusTarget(null);
+            setStatusErr(null);
+          }
+        }}
+        onConfirm={confirmStatusChange}
+      />
     </div>
   );
 }

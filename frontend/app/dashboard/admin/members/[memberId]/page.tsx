@@ -3,8 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { KeyRound, Loader2, Pencil } from 'lucide-react';
+import { KeyRound, Loader2, Pencil, UserCheck, UserX } from 'lucide-react';
 import { ResetUserPasswordModal } from '@/components/users/ResetUserPasswordModal';
+import { MemberStatusHistory } from '@/components/members/MemberStatusHistory';
+import {
+  MemberStatusModal,
+  type MemberStatusTarget,
+} from '@/components/members/MemberStatusModal';
 import { apiFetch, type AuthUser } from '@/lib/api';
 import { normalizeDisplayCurrencyInput } from '@/lib/currency';
 import { useAuth } from '@/contexts/AuthContext';
@@ -55,6 +60,10 @@ export default function AdminMemberViewPage() {
   const [err, setErr] = useState<string | null>(null);
   const [loadBusy, setLoadBusy] = useState(true);
   const [resetOpen, setResetOpen] = useState(false);
+  const [statusTarget, setStatusTarget] = useState<MemberStatusTarget | null>(null);
+  const [statusMode, setStatusMode] = useState<'inactive' | 'active'>('inactive');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusErr, setStatusErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token || !memberId) return;
@@ -93,6 +102,29 @@ export default function AdminMemberViewPage() {
       load().catch(() => {});
     }
   }, [user, token, memberId, load]);
+
+  async function confirmStatusChange(payload: { reason: string; note: string }) {
+    if (!token || !statusTarget) return;
+    setStatusBusy(true);
+    setStatusErr(null);
+    try {
+      await apiFetch(`/api/admin/members/${statusTarget.id}/status`, {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify({
+          isActive: statusMode === 'active',
+          reason: payload.reason,
+          note: payload.note,
+        }),
+      });
+      setStatusTarget(null);
+      await load();
+    } catch (e) {
+      setStatusErr(e instanceof Error ? e.message : 'Failed to update status');
+    } finally {
+      setStatusBusy(false);
+    }
+  }
 
   if (!user || user.role !== 'ADMIN') return null;
 
@@ -148,6 +180,32 @@ export default function AdminMemberViewPage() {
             >
               <KeyRound className="size-4" aria-hidden />
               Reset password
+            </button>
+          ) : null}
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={() => {
+                setStatusMode(profile.isActive === false ? 'active' : 'inactive');
+                setStatusErr(null);
+                setStatusTarget({
+                  id: memberId,
+                  name: profile.fullName || profile.name || profile.email,
+                  email: profile.email,
+                });
+              }}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium shadow-sm ${
+                profile.isActive === false
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                  : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              {profile.isActive === false ? (
+                <UserCheck className="size-4" aria-hidden />
+              ) : (
+                <UserX className="size-4" aria-hidden />
+              )}
+              {profile.isActive === false ? 'Activate' : 'Mark inactive'}
             </button>
           ) : null}
         </div>
@@ -268,6 +326,17 @@ export default function AdminMemberViewPage() {
                     : 'Active'}
               </dd>
             </div>
+            {profile.privacyConsentAcceptedAt ? (
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-medium text-neutral-500">Privacy policy consent</dt>
+                <dd className="mt-0.5 text-sm text-neutral-900">
+                  Accepted · {formatDate(profile.privacyConsentAcceptedAt)}
+                  <span className="ml-1 text-xs text-neutral-500">
+                    ({new Date(profile.privacyConsentAcceptedAt).toLocaleTimeString()})
+                  </span>
+                </dd>
+              </div>
+            ) : null}
           </dl>
         </section>
 
@@ -280,6 +349,14 @@ export default function AdminMemberViewPage() {
             <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-900">{statementErr}</p>
           ) : null}
         </section>
+
+        <MemberStatusHistory
+          history={profile.statusHistory}
+          isActive={profile.isActive !== false}
+          inactiveReasonLabel={profile.inactiveReasonLabel}
+          inactiveReasonNote={profile.inactiveReasonNote}
+          inactiveAt={profile.inactiveAt}
+        />
 
         <section className="rounded-xl border border-neutral-200 bg-white shadow-sm">
           <div className="border-b border-neutral-100 bg-neutral-50 px-4 py-3">
@@ -377,6 +454,21 @@ export default function AdminMemberViewPage() {
           accent="sky"
         />
       ) : null}
+      <MemberStatusModal
+        open={!!statusTarget}
+        mode={statusMode}
+        target={statusTarget}
+        busy={statusBusy}
+        error={statusErr}
+        accent="sky"
+        onClose={() => {
+          if (!statusBusy) {
+            setStatusTarget(null);
+            setStatusErr(null);
+          }
+        }}
+        onConfirm={confirmStatusChange}
+      />
     </div>
   );
 }

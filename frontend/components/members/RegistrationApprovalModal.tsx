@@ -38,7 +38,7 @@ type Props = {
   accent?: Accent;
   /** admin | superadmin API surface */
   mode: 'admin' | 'superadmin';
-  onCompleted: (action: 'saved' | 'approved') => void;
+  onCompleted: (action: 'saved' | 'approved') => void | Promise<void>;
 };
 
 function splitName(full: string): { firstName: string; surname: string } {
@@ -209,7 +209,7 @@ export function RegistrationApprovalModal({
     setBusy(true);
     try {
       await saveProfile();
-      onCompleted('saved');
+      await Promise.resolve(onCompleted('saved'));
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to save');
@@ -233,7 +233,7 @@ export function RegistrationApprovalModal({
           ? `/api/admin/members/${memberId}/approve`
           : `/api/superadmin/members/${memberId}/approve`;
       await apiFetch(approvePath, { method: 'PATCH', token });
-      onCompleted('approved');
+      await Promise.resolve(onCompleted('approved'));
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to approve');

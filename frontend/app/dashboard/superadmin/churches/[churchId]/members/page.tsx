@@ -295,9 +295,13 @@ function SuperadminChurchMembersPageInner() {
             token={token}
             row={church}
             showHeader={false}
-            onSaved={() => {
+            onSaved={async () => {
               setSavedMsg('Leadership saved successfully.');
-              loadChurch().catch((e) => setErr(e instanceof Error ? e.message : 'Failed to refresh'));
+              try {
+                await loadChurch();
+              } catch (e) {
+                setErr(e instanceof Error ? e.message : 'Failed to refresh');
+              }
             }}
           />
         </div>
@@ -652,8 +656,8 @@ function SuperadminChurchMembersPageInner() {
           memberLabel={approvalTarget.name}
           mode="superadmin"
           accent="violet"
-          onCompleted={() => {
-            void loadMembers().catch(() => {});
+          onCompleted={async () => {
+            await loadMembers();
           }}
         />
       ) : null}

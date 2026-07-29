@@ -52,6 +52,7 @@ router.post(
   asyncHandler(passwordAdminController.adminResetMemberPassword)
 );
 router.patch('/members/:memberId/deactivate', asyncHandler(frontendController.deactivateMember));
+router.patch('/members/:memberId/status', asyncHandler(frontendController.setMemberStatus));
 router.patch('/members/:memberId/approve', asyncHandler(frontendController.approveMember));
 router.get('/pastor-members', asyncHandler(pastorController.listEligibleMembers));
 router.get('/pastors', asyncHandler(pastorController.listPastors));

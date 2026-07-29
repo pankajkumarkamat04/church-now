@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Copy, Loader2, X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { PasswordInput } from '@/components/auth/PasswordInput';
 import { PasswordRequirementsHint } from '@/components/auth/PasswordRequirementsHint';
+import { OneTimeLinkPanel } from '@/components/users/OneTimeLinkPanel';
 import { validatePassword } from '@/lib/passwordPolicy';
 
 type Mode = 'set' | 'link';
@@ -96,16 +97,6 @@ export function ResetUserPasswordModal({
       setErr(e instanceof Error ? e.message : 'Failed to reset password');
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function copyLink() {
-    if (!resetLink) return;
-    try {
-      await navigator.clipboard.writeText(resetLink);
-      setSuccess('Link copied to clipboard.');
-    } catch {
-      setErr('Could not copy link — select and copy manually.');
     }
   }
 
@@ -210,26 +201,21 @@ export function ResetUserPasswordModal({
           )}
 
           {err ? (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{err}</p>
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+              {err}
+            </p>
           ) : null}
           {success ? (
-            <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+            <p className="rounded-lg border-2 border-emerald-500 bg-emerald-100 px-3 py-2.5 text-sm font-semibold text-emerald-950 dark:border-emerald-400 dark:bg-emerald-950 dark:text-emerald-100">
               {success}
             </p>
           ) : null}
           {resetLink ? (
-            <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
-              <p className="text-xs font-medium text-neutral-600">Reset link (expires in 1 hour)</p>
-              <p className="mt-2 break-all font-mono text-xs text-neutral-800">{resetLink}</p>
-              <button
-                type="button"
-                onClick={() => void copyLink()}
-                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-violet-700 hover:text-violet-900"
-              >
-                <Copy className="size-3.5" />
-                Copy link
-              </button>
-            </div>
+            <OneTimeLinkPanel
+              link={resetLink}
+              title="Reset link (expires in 1 hour)"
+              accent={accent === 'violet' ? 'violet' : 'sky'}
+            />
           ) : null}
 
           <div className="flex gap-3 pt-1">

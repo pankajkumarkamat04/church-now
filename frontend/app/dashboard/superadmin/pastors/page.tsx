@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { apiFetch, type Paginated, unwrapPaginatedArray } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { Pagination } from '@/components/ui/Pagination';
+import { SelectOption } from '@/components/ui/SelectOption';
 import {
   displayChurchName,
   displayCurrentRole,
@@ -208,14 +209,18 @@ function SuperadminPastorsPageInner() {
         </div>
         <div className="w-full sm:w-80 space-y-2">
           <label className="mb-1 block text-xs font-medium text-neutral-600">Select church</label>
-          <select value={selectedChurchId} onChange={(e) => { setSelectedChurchId(e.target.value); setPage(1); }} className={field}>
-            <option value="">Select church</option>
-            {churches.map((c) => (
-              <option key={c._id} value={c._id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <SelectOption
+            value={selectedChurchId}
+            onChange={(next) => {
+              setSelectedChurchId(next);
+              setPage(1);
+            }}
+            options={churches.map((c) => ({ value: c._id, label: c.name }))}
+            placeholder="Select church"
+            dialogTitle="Select church"
+            searchPlaceholder="Search churches…"
+            emptyMessage="No churches match your search."
+          />
         </div>
       </div>
 
@@ -228,14 +233,20 @@ function SuperadminPastorsPageInner() {
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-medium text-neutral-600">Reverend / Member / Admin</label>
-            <select value={recordMemberId} onChange={(e) => setRecordMemberId(e.target.value)} className={field} disabled={!selectedChurchId}>
-              <option value="">{selectedChurchId ? 'Select reverend/member/admin' : 'Select church first'}</option>
-              {memberOptions.map((m) => (
-                <option key={m._id} value={m._id}>
-                  {(m.fullName || m.email || 'Member') + (m.memberId ? ` (${m.memberId})` : '')}
-                </option>
-              ))}
-            </select>
+            <SelectOption
+              value={recordMemberId}
+              onChange={setRecordMemberId}
+              disabled={!selectedChurchId}
+              placeholder={selectedChurchId ? 'Select reverend/member/admin' : 'Select church first'}
+              dialogTitle="Select member"
+              searchPlaceholder="Search by name, email, or member ID…"
+              emptyMessage="No members match your search."
+              options={memberOptions.map((m) => ({
+                value: m._id,
+                label: `${m.fullName || m.email || 'Member'}${m.memberId ? ` (${m.memberId})` : ''}`,
+                description: m.email,
+              }))}
+            />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-neutral-600">Name</label>

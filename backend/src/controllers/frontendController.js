@@ -21,6 +21,11 @@ const { normalizeAndValidateGlobalCouncilIds } = require('../utils/globalCouncil
 const { getPaginationParams, paginatedResponse } = require('../utils/paginate');
 const { generateTemporaryPassword } = require('../utils/passwordPolicy');
 const { issuePasswordResetLink } = require('../utils/passwordReset');
+const {
+  applyMemberStatusChange,
+  serializeStatusHistory,
+  reasonLabel,
+} = require('../utils/memberStatus');
 
 const CHURCH_POPULATE =
   'name churchType conference mainChurch address city stateOrProvince postalCode country phone email latitude longitude isActive localLeadership councils';
@@ -358,7 +363,9 @@ async function getMember(req, res) {
     })
       .select('-password')
       .populate('church', CHURCH_POPULATE)
-      .populate('conferences', 'conferenceId name description email phone isActive');
+      .populate('conferences', 'conferenceId name description email phone isActive')
+      .populate('statusHistory.by', 'fullName email')
+      .populate('inactiveBy', 'fullName email');
     if (!member) {
       return res.status(404).json({ message: 'Member not found' });
     }
@@ -428,23 +435,58 @@ async function updateMember(req, res) {
   }
 }
 
-async function deactivateMember(req, res) {
+async function setMemberStatus(req, res) {
   try {
     const member = await User.findOne({
       _id: req.params.memberId,
       church: churchId(req),
-      role: 'MEMBER',
+      role: { $in: ['MEMBER', 'ADMIN'] },
     });
     if (!member) {
       return res.status(404).json({ message: 'Member not found' });
     }
-    member.isActive = false;
+    if (member.role === 'ADMIN' && !String(member.memberId || '').trim()) {
+      return res.status(400).json({ message: 'Use admin management for non-member church admins' });
+    }
+
+    const wantsActive = req.body?.isActive === true || req.body?.isActive === 'true';
+    try {
+      applyMemberStatusChange(member, {
+        isActive: wantsActive,
+        reason: req.body?.reason,
+        note: req.body?.note,
+        byUserId: req.user?._id,
+      });
+    } catch (e) {
+      return res.status(e.status || 400).json({ message: e.message || 'Invalid status change' });
+    }
+
     await member.save();
-    return res.json({ id: member._id, isActive: member.isActive });
+    await member.populate('statusHistory.by', 'fullName email');
+    await member.populate('inactiveBy', 'fullName email');
+
+    return res.json({
+      id: member._id,
+      isActive: member.isActive,
+      inactiveReason: member.inactiveReason,
+      inactiveReasonLabel: member.inactiveReason
+        ? reasonLabel('INACTIVE', member.inactiveReason)
+        : null,
+      inactiveReasonNote: member.inactiveReasonNote || '',
+      inactiveAt: member.inactiveAt,
+      statusHistory: serializeStatusHistory(member.statusHistory),
+      message: wantsActive ? 'Member activated' : 'Member marked inactive',
+    });
   } catch (err) {
     console.error(err);
-    return res.status(500).json({ message: 'Failed to update member' });
+    return res.status(500).json({ message: 'Failed to update member status' });
   }
+}
+
+/** @deprecated Use setMemberStatus — kept as alias for older clients. */
+async function deactivateMember(req, res) {
+  req.body = { ...(req.body || {}), isActive: false, reason: req.body?.reason || 'OTHER', note: req.body?.note || 'Deactivated' };
+  return setMemberStatus(req, res);
 }
 
 async function approveMember(req, res) {
@@ -577,6 +619,7 @@ module.exports = {
   getMember,
   updateMember,
   deactivateMember,
+  setMemberStatus,
   approveMember,
   listPendingApprovals,
   rejectMember,

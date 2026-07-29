@@ -6,7 +6,8 @@
  */
 function getPaginationParams(query, defaultLimit = 20) {
   const page = Math.max(1, parseInt(query.page) || 1);
-  const limit = Math.min(200, Math.max(1, parseInt(query.limit) || defaultLimit));
+  // Allow larger pages for leadership / member pickers (was capped at 200).
+  const limit = Math.min(3000, Math.max(1, parseInt(query.limit) || defaultLimit));
   const skip = (page - 1) * limit;
   return { page, limit, skip };
 }

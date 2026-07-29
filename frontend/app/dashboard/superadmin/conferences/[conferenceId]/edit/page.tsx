@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
-import { apiFetch, type Paginated, unwrapPaginatedArray } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { SelectOption, type SelectOptionItem } from '@/components/ui/SelectOption';
+import { fetchScopedMembers, scopedMemberToOption } from '@/lib/scopedMembers';
 
 type Conference = {
   _id: string;
@@ -42,7 +44,15 @@ type LeadershipState = {
   conferenceMinister2: string;
 };
 
-type MemberOption = { id: string; label: string; memberCategory?: string };
+type MemberOption = {
+  id: string;
+  label: string;
+  memberCategory?: string;
+  churchId?: string;
+  churchName?: string;
+};
+
+type ChurchOption = { _id: string; name: string };
 
 const PASTOR_ONLY_KEYS = new Set<keyof LeadershipState>([
   'superintendent',
@@ -82,6 +92,10 @@ function memberOptionsForField(
   return filtered;
 }
 
+function toSelectItems(rows: MemberOption[]): SelectOptionItem[] {
+  return rows.map((m) => ({ value: m.id, label: m.label }));
+}
+
 const LEADERSHIP_FIELDS: Array<{ key: keyof LeadershipState; label: string }> = [
   { key: 'superintendent', label: 'Substantive supt (pastor only)' },
   { key: 'viceSuperintendent', label: 'Vice supt (pastor only)' },
@@ -115,6 +129,8 @@ export default function SuperadminConferenceEditPage() {
   const [phone, setPhone] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [memberOptions, setMemberOptions] = useState<MemberOption[]>([]);
+  const [churches, setChurches] = useState<ChurchOption[]>([]);
+  const [churchFilter, setChurchFilter] = useState('');
   const [leadership, setLeadership] = useState<LeadershipState>({
     superintendent: '',
     viceSuperintendent: '',
@@ -151,24 +167,25 @@ export default function SuperadminConferenceEditPage() {
       conferenceMinister1: memberRefId(row.localLeadership?.conferenceMinister1),
       conferenceMinister2: memberRefId(row.localLeadership?.conferenceMinister2),
     });
-    type UserRow = {
-      id: string;
-      fullName?: string;
-      email: string;
-      memberId?: string;
-      memberCategory?: string;
-    };
-    const raw = await apiFetch<UserRow[] | Paginated<UserRow>>(
-      `/api/superadmin/users?role=ALL&conferenceId=${encodeURIComponent(conferenceId)}&limit=500`,
-      { token }
-    );
-    const members = unwrapPaginatedArray(raw);
+    const [members, churchRows] = await Promise.all([
+      fetchScopedMembers(token, { conferenceId, isActive: true }),
+      apiFetch<ChurchOption[]>(
+        `/api/superadmin/sub-churches?conferenceId=${encodeURIComponent(conferenceId)}`,
+        { token }
+      ).catch(() => [] as ChurchOption[]),
+    ]);
+    setChurches(Array.isArray(churchRows) ? churchRows : []);
     setMemberOptions(
-      members.map((m) => ({
-        id: m.id,
-        memberCategory: m.memberCategory,
-        label: `${m.memberId ? `${m.memberId} — ` : ''}${(m.fullName || m.email || '').trim()}`,
-      }))
+      members.map((m) => {
+        const opt = scopedMemberToOption(m);
+        return {
+          id: opt.value,
+          memberCategory: opt.memberCategory,
+          label: opt.label,
+          churchId: opt.churchId,
+          churchName: opt.churchName,
+        };
+      })
     );
   }
 
@@ -207,6 +224,21 @@ export default function SuperadminConferenceEditPage() {
       setBusy(false);
     }
   }
+
+  const filteredMembers = useMemo(() => {
+    if (!churchFilter) return memberOptions;
+    return memberOptions.filter((m) => m.churchId === churchFilter);
+  }, [memberOptions, churchFilter]);
+
+  const fieldOptions = useMemo(() => {
+    const map = {} as Record<keyof LeadershipState, SelectOptionItem[]>;
+    for (const item of LEADERSHIP_FIELDS) {
+      map[item.key] = toSelectItems(
+        memberOptionsForField(item.key, filteredMembers, leadership[item.key])
+      );
+    }
+    return map;
+  }, [filteredMembers, leadership]);
 
   if (!user || user.role !== 'SUPERADMIN') return null;
 
@@ -260,22 +292,42 @@ export default function SuperadminConferenceEditPage() {
             </div>
             <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Conference leadership</p>
+              <p className="mt-1 text-xs text-neutral-500">
+                Only members belonging to this conference are listed. Optionally filter by church.
+              </p>
+              <div className="mt-3">
+                <label className="mb-1 block text-xs font-medium text-neutral-600">
+                  Filter by church (optional)
+                </label>
+                <SelectOption
+                  value={churchFilter}
+                  onChange={setChurchFilter}
+                  placeholder="All churches in this conference"
+                  noneLabel="All churches in this conference"
+                  dialogTitle="Filter by church"
+                  searchPlaceholder="Search churches…"
+                  options={churches.map((c) => ({ value: c._id, label: c.name }))}
+                />
+                <p className="mt-1.5 text-xs text-neutral-500">
+                  Showing {filteredMembers.length} of {memberOptions.length} conference member
+                  {memberOptions.length === 1 ? '' : 's'}
+                  {churchFilter ? ' for the selected church' : ''}.
+                </p>
+              </div>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 {LEADERSHIP_FIELDS.map((item) => (
                   <div key={item.key}>
                     <label className="mb-1 block text-xs font-medium text-neutral-600">{item.label}</label>
-                    <select
+                    <SelectOption
                       value={leadership[item.key]}
-                      onChange={(e) => setLeadership((prev) => ({ ...prev, [item.key]: e.target.value }))}
-                      className={field}
-                    >
-                      <option value="">— None —</option>
-                      {memberOptionsForField(item.key, memberOptions, leadership[item.key]).map((m) => (
-                        <option key={`${item.key}-${m.id}`} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(next) => setLeadership((prev) => ({ ...prev, [item.key]: next }))}
+                      options={fieldOptions[item.key]}
+                      dialogTitle={`Select ${item.label}`}
+                      dialogDescription={`${fieldOptions[item.key].length} eligible member(s)${
+                        churchFilter ? ' in selected church' : ' in this conference'
+                      }`}
+                      emptyMessage="No eligible members match your search."
+                    />
                   </div>
                 ))}
               </div>

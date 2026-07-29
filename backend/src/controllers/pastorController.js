@@ -297,7 +297,12 @@ async function listPastorTermsMerged(req, res, filter) {
 
   const termRows = termDocs.map((r) => (r.toObject ? r.toObject() : r));
   const leadershipRows = await buildLeadershipOnlyTermRows(filter);
-  const covered = coveredPastorKeysFromRows(termRows, leadershipRows);
+  // Only active terms + leadership pointers block category-only rows.
+  // Historical TRANSFERRED (etc.) terms must not hide removable PASTOR-category people.
+  const activeTermRows = termRows.filter((r) =>
+    ACTIVE_PASTOR_TERM_STATUSES.includes(String(r.status || '').toUpperCase())
+  );
+  const covered = coveredPastorKeysFromRows(activeTermRows, leadershipRows);
   const categoryRows = await buildPastorCategoryOnlyTermRows(filter, covered);
 
   const combined = [...termRows, ...leadershipRows, ...categoryRows].sort((a, b) => {
@@ -1083,7 +1088,7 @@ async function assignPastorTermForSuperadmin(req, res) {
 }
 
 async function removeSpiritualLeader(req, res) {
-  const termId = String(req.params.termId || '');
+  const termId = String(req.params.termId || '').trim();
   const isPanel = hasSuperadminPanelAccess(req.user.role);
   const adminCid = churchId(req);
 
@@ -1094,29 +1099,26 @@ async function removeSpiritualLeader(req, res) {
   if (syntheticMatch) {
     if (!isPanel) return res.status(403).json({ message: 'Not allowed' });
     const [, churchIdParam, pastorUserId] = syntheticMatch;
+    const demotePastorCategory = termId.startsWith('category_');
     const church = await Church.findById(churchIdParam).select('churchType localLeadership councils');
     if (!church) return res.status(404).json({ message: 'Church not found' });
 
-    const currentId = spiritualPastorIdFromChurch(church);
-    if (currentId && String(currentId) === String(pastorUserId)) {
-      if (!church.localLeadership) church.localLeadership = {};
-      church.localLeadership.spiritualPastor = null;
-      await church.save();
-    }
-
+    await clearLocalSpiritualAtChurch(church, pastorUserId);
     await PastorTerm.deleteMany({ church: churchIdParam, pastor: pastorUserId });
 
     const member = await User.findById(pastorUserId);
-    if (member && member.memberCategory === 'PASTOR') {
-      if (church.churchType === 'MAIN') {
-        await setPastorMainChurchPool(member);
-      } else if (String(member.church) === String(churchIdParam)) {
+    if (member) {
+      if (demotePastorCategory && member.memberCategory === 'PASTOR') {
+        member.memberCategory = 'MEMBER';
+        member.pastorServiceScope = null;
+        await member.save();
+      } else if (member.memberCategory === 'PASTOR') {
         await setPastorMainChurchPool(member);
       }
     }
 
     await syncChurchMemberRoleDisplays(church.toObject ? church.toObject() : church);
-    const kind = termId.startsWith('category_') ? 'PASTOR category and leadership' : 'church leadership';
+    const kind = demotePastorCategory ? 'PASTOR category and leadership' : 'church leadership';
     return res.json({ message: `Spiritual leader removed (${kind})` });
   }
 
@@ -1124,25 +1126,18 @@ async function removeSpiritualLeader(req, res) {
   if (!row) return res.status(404).json({ message: 'Pastor assignment not found' });
   if (!isPanel && String(row.church) !== adminCid) return res.status(403).json({ message: 'Not allowed' });
 
+  const pastorUserId = String(row.pastor);
   const church = await Church.findById(row.church).select('churchType localLeadership councils');
   if (church) {
-    const currentId = spiritualPastorIdFromChurch(church);
-    if (currentId && String(currentId) === String(row.pastor)) {
-      if (!church.localLeadership) church.localLeadership = {};
-      church.localLeadership.spiritualPastor = null;
-      await church.save();
-    }
+    await clearLocalSpiritualAtChurch(church, pastorUserId);
   }
 
-  await PastorTerm.findByIdAndDelete(row._id);
+  // Remove all terms for this pastor at this church (not only the clicked row).
+  await PastorTerm.deleteMany({ church: row.church, pastor: row.pastor });
 
   const member = await User.findById(row.pastor);
   if (member && member.memberCategory === 'PASTOR') {
-    if (church?.churchType === 'MAIN') {
-      await setPastorMainChurchPool(member);
-    } else if (String(member.church) === String(row.church)) {
-      await setPastorMainChurchPool(member);
-    }
+    await setPastorMainChurchPool(member);
   }
 
   if (church) await syncChurchMemberRoleDisplays(church.toObject ? church.toObject() : church);

@@ -137,31 +137,63 @@ export async function updateBudget(
   token: string,
   budgetId: string,
   body: Record<string, unknown>,
-  scope: ApiScope = 'admin'
+  scope: ApiScope = 'admin',
+  owner?: { ownerType: string; ownerId: string }
 ) {
   const { prefix } = base(scope);
-  return apiFetch<Budget>(`${prefix}/accounting/budget/${budgetId}`, {
+  const params = new URLSearchParams();
+  if (owner?.ownerType && owner?.ownerId) {
+    params.set('ownerType', owner.ownerType);
+    params.set('ownerId', owner.ownerId);
+  }
+  const qs = params.toString();
+  return apiFetch<Budget>(`${prefix}/accounting/budget/${budgetId}${qs ? `?${qs}` : ''}`, {
     token,
     method: 'PUT',
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      ...body,
+      ...(owner ? { ownerType: owner.ownerType, ownerId: owner.ownerId } : {}),
+    }),
   });
 }
 
-export async function approveBudget(token: string, budgetId: string, scope: ApiScope = 'admin') {
+export async function approveBudget(
+  token: string,
+  budgetId: string,
+  scope: ApiScope = 'admin',
+  owner?: { ownerType: string; ownerId: string }
+) {
   const { prefix } = base(scope);
-  return apiFetch<Budget>(`${prefix}/accounting/budget/${budgetId}/approve`, {
+  const params = new URLSearchParams();
+  if (owner?.ownerType && owner?.ownerId) {
+    params.set('ownerType', owner.ownerType);
+    params.set('ownerId', owner.ownerId);
+  }
+  const qs = params.toString();
+  return apiFetch<Budget>(`${prefix}/accounting/budget/${budgetId}/approve${qs ? `?${qs}` : ''}`, {
     token,
     method: 'PUT',
-    body: JSON.stringify({}),
+    body: JSON.stringify(owner ? { ownerType: owner.ownerType, ownerId: owner.ownerId } : {}),
   });
 }
 
-export async function activateBudget(token: string, budgetId: string, scope: ApiScope = 'admin') {
+export async function activateBudget(
+  token: string,
+  budgetId: string,
+  scope: ApiScope = 'admin',
+  owner?: { ownerType: string; ownerId: string }
+) {
   const { prefix } = base(scope);
-  return apiFetch<Budget>(`${prefix}/accounting/budget/${budgetId}/activate`, {
+  const params = new URLSearchParams();
+  if (owner?.ownerType && owner?.ownerId) {
+    params.set('ownerType', owner.ownerType);
+    params.set('ownerId', owner.ownerId);
+  }
+  const qs = params.toString();
+  return apiFetch<Budget>(`${prefix}/accounting/budget/${budgetId}/activate${qs ? `?${qs}` : ''}`, {
     token,
     method: 'PUT',
-    body: JSON.stringify({}),
+    body: JSON.stringify(owner ? { ownerType: owner.ownerType, ownerId: owner.ownerId } : {}),
   });
 }
 
@@ -184,7 +216,31 @@ export async function refreshBudgetActuals(
   return apiFetch<Budget>(`${prefix}/accounting/budget/${budgetId}/refresh-actuals${qs ? `?${qs}` : ''}`, {
     token,
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(owner ? { ownerType: owner.ownerType, ownerId: owner.ownerId } : {}),
+  });
+}
+
+export async function consolidateBudgetsFromChurches(
+  token: string,
+  input: {
+    ownerType: string;
+    ownerId: string;
+    year: number;
+    period: string;
+    name?: string;
+    description?: string;
+    replaceExisting?: boolean;
+  }
+) {
+  return apiFetch<{
+    budget: Budget;
+    sourceBudgetCount: number;
+    churchCount: number;
+    message: string;
+  }>(`/api/superadmin/accounting/budget/consolidate`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(input),
   });
 }
 

@@ -33,6 +33,11 @@ const {
   SPIRITUAL_LABEL,
 } = require('../utils/memberRoleSync');
 const { enrichChurchRowsForLocalMinisterList } = require('../utils/churchListLocalMinister');
+const {
+  applyMemberStatusChange,
+  serializeStatusHistory,
+  reasonLabel,
+} = require('../utils/memberStatus');
 const { normalizeAndValidateGlobalCouncilIds } = require('../utils/globalCouncilIds');
 const { getPaginationParams, paginatedResponse } = require('../utils/paginate');
 
@@ -261,6 +266,12 @@ async function createCouncil(req, res) {
       ? Number(req.body.displayOrder)
       : 100;
     const row = await GlobalCouncil.create({ name, abbreviation, displayOrder, isActive });
+    try {
+      const { ensureCouncilOfficeRoles } = require('./officeRoleController');
+      await ensureCouncilOfficeRoles(row._id);
+    } catch (seedErr) {
+      console.error('Failed to seed council office roles:', seedErr);
+    }
     return res.status(201).json(row);
   } catch (err) {
     if (err?.code === 11000) {
@@ -397,6 +408,11 @@ function toUserListItem(u, churchLeanForRoles = null) {
           },
     adminChurches: u.adminChurches || [],
     isActive: u.isActive,
+    inactiveReason: u.inactiveReason || null,
+    inactiveReasonLabel: u.inactiveReason ? reasonLabel('INACTIVE', u.inactiveReason) : null,
+    inactiveReasonNote: u.inactiveReasonNote || '',
+    inactiveAt: u.inactiveAt || null,
+    statusHistory: serializeStatusHistory(u.statusHistory),
   };
 }
 
@@ -436,30 +452,47 @@ function buildChurchUserScopeFilter(roleQ, churchId) {
  * @param {string} roleQ
  * @param {import('mongoose').Types.ObjectId[]} churchIds
  */
-function buildConferenceUserScopeFilter(roleQ, churchIds) {
-  if (!churchIds || churchIds.length === 0) {
+function buildConferenceUserScopeFilter(roleQ, churchIds, conferenceId) {
+  const churchList = Array.isArray(churchIds) ? churchIds : [];
+  const confId = conferenceId || null;
+
+  const membershipParts = [];
+  if (churchList.length > 0) {
+    membershipParts.push({ church: { $in: churchList } });
+    membershipParts.push({ adminChurches: { $in: churchList } });
+  }
+  if (confId) {
+    membershipParts.push({ conferences: confId });
+  }
+  if (membershipParts.length === 0) {
     return { _id: { $in: [] } };
   }
+
+  const inScope = { $or: membershipParts };
+
   if (roleQ === 'ALL') {
     return {
-      $or: [
-        { church: { $in: churchIds }, role: { $in: ['MEMBER', 'ADMIN'] } },
-        { adminChurches: { $in: churchIds }, role: 'ADMIN' },
-      ],
+      $and: [inScope, { role: { $in: ['MEMBER', 'ADMIN'] } }],
     };
   }
   if (roleQ === 'MEMBER') {
-    return { church: { $in: churchIds }, role: 'MEMBER' };
+    return { $and: [inScope, { role: 'MEMBER' }] };
   }
   if (roleQ === 'ADMIN') {
     return {
-      $or: [
-        { church: { $in: churchIds }, role: 'ADMIN' },
-        { adminChurches: { $in: churchIds }, role: 'ADMIN' },
+      $and: [
+        {
+          $or: [
+            ...(churchList.length > 0
+              ? [{ church: { $in: churchList }, role: 'ADMIN' }, { adminChurches: { $in: churchList }, role: 'ADMIN' }]
+              : []),
+            ...(confId ? [{ conferences: confId, role: 'ADMIN' }] : []),
+          ],
+        },
       ],
     };
   }
-  return { church: { $in: churchIds }, role: roleQ };
+  return { $and: [inScope, { role: roleQ }] };
 }
 
 async function listUsers(req, res) {
@@ -492,7 +525,7 @@ async function listUsers(req, res) {
         localChurchIds = await Church.find({ churchType: 'SUB', isActive: { $ne: false } }).distinct('_id');
       }
       const roleForScope = roleQ || 'ALL';
-      Object.assign(filter, buildConferenceUserScopeFilter(roleForScope, localChurchIds));
+      Object.assign(filter, buildConferenceUserScopeFilter(roleForScope, localChurchIds, null));
     } else if (conferenceId && churchId) {
       const inConf = await Church.findOne({ _id: churchId, conference: conferenceId }).select('_id').lean();
       if (!inConf) {
@@ -522,10 +555,14 @@ async function listUsers(req, res) {
     } else if (conferenceId) {
       const churchIds = await Church.find({ conference: conferenceId }).distinct('_id');
       if (roleQ) {
-        Object.assign(filter, buildConferenceUserScopeFilter(roleQ, churchIds));
+        Object.assign(filter, buildConferenceUserScopeFilter(roleQ, churchIds, conferenceId));
       } else {
         Object.assign(filter, {
-          $or: [{ church: { $in: churchIds } }, { adminChurches: { $in: churchIds } }],
+          $or: [
+            { church: { $in: churchIds } },
+            { adminChurches: { $in: churchIds } },
+            { conferences: conferenceId },
+          ],
         });
       }
     } else if (roleQ) {
@@ -641,6 +678,8 @@ async function getUser(req, res) {
         populate: { path: 'conference', select: 'conferenceId name description email phone isActive' },
       })
       .populate('adminChurches', 'name')
+      .populate('statusHistory.by', 'fullName email')
+      .populate('inactiveBy', 'fullName email')
       .select('-password');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
@@ -658,7 +697,6 @@ async function updateUser(req, res) {
   try {
     const {
       fullName,
-      isActive,
       churchIds,
       conferenceId,
       churchId,
@@ -672,15 +710,10 @@ async function updateUser(req, res) {
     }
     const previousChurchId = user.church ? String(user.church) : null;
 
-    if (isActive === false && user._id.equals(req.user._id)) {
-      return res.status(400).json({ message: 'You cannot deactivate your own account' });
-    }
     if (fullName !== undefined) {
       user.fullName = String(fullName ?? '').trim();
     }
-    if (isActive !== undefined) {
-      user.isActive = Boolean(isActive);
-    }
+    // isActive must go through setUserStatus (reason + audit log). Ignore silent toggles here.
 
     if (removeAdmin === true) {
       if (user.role !== 'ADMIN' || !String(user.memberId || '').trim()) {
@@ -810,6 +843,44 @@ async function updateUser(req, res) {
   }
 }
 
+async function setUserStatus(req, res) {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    if (user.role === 'SUPERADMIN') {
+      return res.status(400).json({ message: 'Cannot change status of a superadmin via this action' });
+    }
+
+    const wantsActive = req.body?.isActive === true || req.body?.isActive === 'true';
+    try {
+      applyMemberStatusChange(user, {
+        isActive: wantsActive,
+        reason: req.body?.reason,
+        note: req.body?.note,
+        byUserId: req.user?._id,
+      });
+    } catch (e) {
+      return res.status(e.status || 400).json({ message: e.message || 'Invalid status change' });
+    }
+
+    await user.save();
+    await user.populate('statusHistory.by', 'fullName email');
+    await user.populate('inactiveBy', 'fullName email');
+    const cid = user.church ? String(user.church) : null;
+    const lean = await churchLeanForUserRoles(cid);
+    const item = toUserListItem(user, lean);
+    return res.json({
+      ...item,
+      message: wantsActive ? 'Member activated' : 'Member marked inactive',
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Failed to update member status' });
+  }
+}
+
 async function deleteUser(req, res) {
   try {
     if (req.user._id.equals(req.params.id)) {
@@ -818,6 +889,13 @@ async function deleteUser(req, res) {
     const user = await User.findById(req.params.id);
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
+    }
+    // Congregation members (and member-promoted admins) must be inactivated, never deleted.
+    if (user.role === 'MEMBER' || String(user.memberId || '').trim()) {
+      return res.status(400).json({
+        message:
+          'Members cannot be deleted. Mark them inactive (with a reason) so records are kept.',
+      });
     }
     if (user.role === 'SUPERADMIN') {
       const n = await User.countDocuments({ role: 'SUPERADMIN' });
@@ -1231,6 +1309,7 @@ module.exports = {
   getUser,
   updateUser,
   deleteUser,
+  setUserStatus,
   createChurchAdmin,
   createSuperadminUser,
   createMemberUser,
