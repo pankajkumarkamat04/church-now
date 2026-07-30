@@ -2,11 +2,29 @@ const { Payment } = require('../models/Payment');
 const Expense = require('../models/Expense');
 const MemberBalanceDeposit = require('../models/MemberBalanceDeposit');
 const Church = require('../models/Church');
+const User = require('../models/User');
+const { MEMBER_LIST_SORT } = require('../utils/memberId');
+const { churchPeopleFilter } = require('../utils/churchPaymentFlow');
 
 const MAX_TRANSACTION_ROWS = 3500;
 const postedExpenseFilter = { $or: [{ approvalStage: 'POSTED' }, { approvalStatus: 'APPROVED' }] };
 
-function mapPaymentRow(p, churchLabel) {
+function resolveExpectedYearlyTithe(userExpected, churchExpected) {
+  const fromUser = Number(userExpected);
+  if (Number.isFinite(fromUser) && fromUser > 0) return fromUser;
+  const fromChurch = Number(churchExpected);
+  if (Number.isFinite(fromChurch) && fromChurch > 0) return fromChurch;
+  return 0;
+}
+
+async function churchExpectedMapForIds(churchIds) {
+  const ids = [...new Set((churchIds || []).map(String).filter(Boolean))];
+  if (ids.length === 0) return new Map();
+  const rows = await Church.find({ _id: { $in: ids } }).select('expectedYearlyTitheUsd').lean();
+  return new Map(rows.map((c) => [String(c._id), Number(c.expectedYearlyTitheUsd) || 0]));
+}
+
+function mapPaymentRow(p, churchLabel, churchExpectedById) {
   const breakdown = Array.isArray(p.paymentLines)
     ? p.paymentLines
         .map((line) => [line.paymentType, line.amount])
@@ -18,6 +36,11 @@ function mapPaymentRow(p, churchLabel) {
     breakdown.length > 0
       ? breakdown.map(([k, v]) => `${k}:${Number(v).toFixed(2)}`).join(', ')
       : '';
+  const churchId = p.church
+    ? String(typeof p.church === 'object' && p.church._id ? p.church._id : p.church)
+    : null;
+  const churchExpected = churchId && churchExpectedById ? churchExpectedById.get(churchId) || 0 : 0;
+  const userExpected = p.user && typeof p.user === 'object' ? p.user.expectedYearlyTitheUsd : 0;
   return {
     id: `payment-${p._id}`,
     kind: 'PAYMENT',
@@ -38,12 +61,14 @@ function mapPaymentRow(p, churchLabel) {
     amountDisplayTotal: p.amountDisplayTotal != null ? Number(p.amountDisplayTotal) : null,
     date: p.paidAt ? new Date(p.paidAt).toISOString() : null,
     party: (p.user && p.user.fullName) || (p.user && p.user.email) || p.donorName || p.donorEmail || '—',
+    partyUserId: p.user && p.user._id ? String(p.user._id) : null,
+    expectedYearlyTitheUsd: resolveExpectedYearlyTithe(userExpected, churchExpected),
     description: (p.note && String(p.note).trim()) || breakdownText || `${type} payment`,
     status: breakdown.length > 1 ? 'COMBINED' : option,
     reference: String(p._id),
     receiptNumber: p.receiptNumber ? String(p.receiptNumber) : null,
     paymentMethod: p.paymentMethod ? String(p.paymentMethod) : null,
-    churchId: p.church ? String(p.church) : null,
+    churchId,
     churchName: churchLabel || (p.church && p.church.name) || null,
   };
 }
@@ -111,7 +136,7 @@ async function buildTransactionRowsForChurch(churchId, fromStr, toStr, kindsPara
 
   const [payments, exps, deposits] = await Promise.all([
     Payment.find(payQ)
-      .populate('user', 'fullName email')
+      .populate('user', 'fullName email expectedYearlyTitheUsd')
       .select(
         'amount currency displayCurrency fxUsdPerUnit amountDisplayTotal paidAt paymentLines note user church source donorName donorEmail paymentMethod receiptNumber'
       )
@@ -127,8 +152,13 @@ async function buildTransactionRowsForChurch(churchId, fromStr, toStr, kindsPara
       .lean(),
   ]);
 
+  const churchExpectedById = await churchExpectedMapForIds([
+    churchId,
+    ...payments.map((p) => (p.church ? String(p.church) : '')),
+  ]);
+
   const rows = [];
-  for (const p of payments) rows.push(mapPaymentRow(p, null));
+  for (const p of payments) rows.push(mapPaymentRow(p, null, churchExpectedById));
   for (const e of exps) rows.push(mapExpenseRow(e, null));
   for (const d of deposits) rows.push(mapDepositRow(d, null));
 
@@ -152,8 +182,8 @@ async function buildTransactionRowsAllChurches(fromStr, toStr, kindsParam) {
 
   const [payments, exps, deposits] = await Promise.all([
     Payment.find(payQ)
-      .populate('user', 'fullName email')
-      .populate('church', 'name')
+      .populate('user', 'fullName email expectedYearlyTitheUsd')
+      .populate('church', 'name expectedYearlyTitheUsd')
       .select(
         'amount currency displayCurrency fxUsdPerUnit amountDisplayTotal paidAt paymentLines note user church source donorName donorEmail paymentMethod receiptNumber'
       )
@@ -171,10 +201,17 @@ async function buildTransactionRowsAllChurches(fromStr, toStr, kindsParam) {
       .lean(),
   ]);
 
+  const churchExpectedById = new Map();
+  for (const p of payments) {
+    if (p.church && typeof p.church === 'object' && p.church._id) {
+      churchExpectedById.set(String(p.church._id), Number(p.church.expectedYearlyTitheUsd) || 0);
+    }
+  }
+
   const rows = [];
   for (const p of payments) {
     const name = p.church && p.church.name;
-    rows.push(mapPaymentRow(p, name));
+    rows.push(mapPaymentRow(p, name, churchExpectedById));
   }
   for (const e of exps) {
     const name = e.church && e.church.name;
@@ -237,6 +274,28 @@ function addTotals(buckets) {
   return byCurrency;
 }
 
+/**
+ * Active congregation people for Income-by-payer seeding (single-church reports).
+ * Sorted by memberId so zero-payment rows still appear in ID order.
+ */
+async function buildMemberRosterForChurch(churchId) {
+  const church = await Church.findById(churchId).select('name expectedYearlyTitheUsd').lean();
+  const churchExpected = Number(church?.expectedYearlyTitheUsd) || 0;
+  const churchName = church?.name || null;
+  const rows = await User.find({ ...churchPeopleFilter(churchId), isActive: true })
+    .sort(MEMBER_LIST_SORT)
+    .select('fullName email memberId expectedYearlyTitheUsd')
+    .lean();
+  return rows.map((u) => ({
+    userId: String(u._id),
+    memberId: u.memberId ? String(u.memberId) : '',
+    fullName: String(u.fullName || u.email || '—').trim() || '—',
+    expectedYearlyTitheUsd: resolveExpectedYearlyTithe(u.expectedYearlyTitheUsd, churchExpected),
+    churchId: String(churchId),
+    churchName,
+  }));
+}
+
 async function aggregateForChurch(churchId, fromStr, toStr) {
   const payQ = { church: churchId, ...buildDateRange('paidAt', fromStr, toStr) };
   const expQ = { church: churchId, ...postedExpenseFilter, ...buildDateRange('expenseDate', fromStr, toStr) };
@@ -271,14 +330,16 @@ async function getAdminFinanceSummary(req, res) {
   const cid = churchId(req);
   if (!cid) return res.status(400).json({ message: 'No church assigned' });
   const { from, to, kinds } = req.query;
-  const [data, tx] = await Promise.all([
+  const [data, tx, memberRoster] = await Promise.all([
     aggregateForChurch(cid, from, to),
     buildTransactionRowsForChurch(cid, from, to, kinds),
+    buildMemberRosterForChurch(cid),
   ]);
   return res.json({
     churchId: String(cid),
     from: from || null,
     to: to || null,
+    memberRoster,
     ...data,
     ...tx,
   });
@@ -288,14 +349,16 @@ async function getSuperadminFinanceSummary(req, res) {
   const { churchId, from, to, kinds } = req.query;
   if (churchId) {
     const id = String(churchId).trim();
-    const [data, tx] = await Promise.all([
+    const [data, tx, memberRoster] = await Promise.all([
       aggregateForChurch(id, from, to),
       buildTransactionRowsForChurch(id, from, to, kinds),
+      buildMemberRosterForChurch(id),
     ]);
     return res.json({
       churchId: id,
       from: from || null,
       to: to || null,
+      memberRoster,
       ...data,
       ...tx,
     });

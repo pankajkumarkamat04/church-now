@@ -16,6 +16,7 @@ import {
   type PublicCurrencyRates,
   usdToDisplayAmount,
 } from '@/lib/currency';
+import { SelectOption } from '@/components/ui/SelectOption';
 import {
   churchRoleLabel,
   hasTreasurerPrivileges,
@@ -45,7 +46,7 @@ export default function AdminPaymentsOnBehalfPage() {
     setMembers(memberBalances);
     setSelectedMemberId((prev) => {
       if (prev && memberBalances.some((m) => m._id === prev)) return prev;
-      return memberBalances[0]?._id || '';
+      return '';
     });
   }, [token]);
 
@@ -132,6 +133,7 @@ export default function AdminPaymentsOnBehalfPage() {
       setReceiptNumber(res.receiptNumber || null);
       setAmountsByOption(emptyAmountsForCodes(activeCodes));
       setNote('');
+      setSelectedMemberId('');
       await loadMembers();
     } catch (error) {
       setErr(error instanceof Error ? error.message : 'Failed to submit payment');
@@ -161,21 +163,24 @@ export default function AdminPaymentsOnBehalfPage() {
       ) : null}
       {ratesErr ? <p className="mt-2 text-xs text-amber-800">{ratesErr} (USD amounts still work.)</p> : null}
 
-      <div className="mt-4">
+      <div className="mt-4 max-w-xl">
         <label className="mb-1 block text-xs font-medium text-neutral-600">Recipient</label>
-        <select
+        <SelectOption
           value={selectedMemberId}
-          onChange={(e) => setSelectedMemberId(e.target.value)}
+          onChange={setSelectedMemberId}
           disabled={!canManagePayments}
-          className="w-full max-w-xl rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-        >
-          <option value="">Select person</option>
-          {members.map((m) => (
-            <option key={m._id} value={m._id}>
-              {memberDropdownLabel(m)}
-            </option>
-          ))}
-        </select>
+          allowClear
+          placeholder="Search or select person…"
+          searchPlaceholder="Search name, member ID, or email…"
+          dialogTitle="Select recipient"
+          dialogDescription="Choose who this payment is for. No one is selected by default."
+          options={members.map((m) => ({
+            value: m._id,
+            label: memberDropdownLabel(m),
+            description: [m.memberId, m.email].filter(Boolean).join(' · '),
+          }))}
+          emptyMessage="No members found"
+        />
         {selected ? (
           <p className="mt-1 text-xs text-neutral-600">
             {churchRoleLabel(selected)} · Balance stored as USD {balanceUsd.toFixed(2)}

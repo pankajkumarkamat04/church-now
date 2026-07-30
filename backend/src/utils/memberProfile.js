@@ -164,6 +164,7 @@ function toProfileResponse(userDoc) {
         : new Date(u.privacyConsentAcceptedAt).toISOString()
       : null,
     walletBalance: Number(u.walletBalance || 0),
+    expectedYearlyTitheUsd: Number(u.expectedYearlyTitheUsd || 0),
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
   };
@@ -413,6 +414,11 @@ function applyMemberProfilePatch(user, body, options = {}) {
   if (body.address !== undefined) {
     const current = user.address?.toObject?.() || user.address || {};
     user.address = mergeAddress(current, body.address);
+  }
+
+  if (allowAdminFields && body.expectedYearlyTitheUsd !== undefined) {
+    const n = Number(body.expectedYearlyTitheUsd);
+    user.expectedYearlyTitheUsd = Number.isFinite(n) && n > 0 ? n : 0;
   }
 
   if (allowAdminFields && body.isActive !== undefined) {

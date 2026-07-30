@@ -26,6 +26,7 @@ export default function SuperadminChurchEditPage() {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [expectedYearlyTitheUsd, setExpectedYearlyTitheUsd] = useState('');
   const [churchType, setChurchType] = useState<'MAIN' | 'SUB'>('MAIN');
   const [conferenceId, setConferenceId] = useState('');
   const [conferences, setConferences] = useState<Array<{ _id: string; name: string; conferenceId?: string }>>([]);
@@ -50,6 +51,9 @@ export default function SuperadminChurchEditPage() {
     setEmail(c.email || '');
     setLogoUrl(c.logoUrl || '');
     setIsActive(c.isActive !== false);
+    setExpectedYearlyTitheUsd(
+      Number(c.expectedYearlyTitheUsd) > 0 ? String(c.expectedYearlyTitheUsd) : ''
+    );
     setChurchType(c.churchType === 'SUB' ? 'SUB' : 'MAIN');
     setConferenceId(
       c.conference
@@ -131,6 +135,7 @@ export default function SuperadminChurchEditPage() {
           phone,
           email,
           isActive,
+          expectedYearlyTitheUsd: Number(expectedYearlyTitheUsd) > 0 ? Number(expectedYearlyTitheUsd) : 0,
         }),
       });
       if (logoFile) {
@@ -252,6 +257,25 @@ export default function SuperadminChurchEditPage() {
             <div>
             <label className="mb-1 block text-xs font-medium text-neutral-600">Email</label>
             <input value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
+            </div>
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-neutral-600">
+                Expected yearly tithe (USD)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={expectedYearlyTitheUsd}
+                onChange={(e) => setExpectedYearlyTitheUsd(e.target.value)}
+                placeholder="e.g. 120"
+                className={field}
+              />
+              <p className="mt-1 text-xs text-neutral-500">
+                Default for members of this church. Finance reports mark a payer Active when tithe paid is at
+                least 50% of this amount (prorated to the report period). Members can override with their own
+                expected amount.
+              </p>
             </div>
             <div className="md:col-span-2">
               <label className="mb-1 block text-xs font-medium text-neutral-600">Church logo</label>

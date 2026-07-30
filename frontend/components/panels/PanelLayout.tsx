@@ -11,6 +11,7 @@ import {
   ChevronDown,
   CircleDollarSign,
   Clock,
+  Database,
   FolderOpen,
   Landmark,
   LayoutDashboard,
@@ -23,6 +24,7 @@ import {
   Settings,
   UserCog,
   Users,
+  UserX,
   Wallet,
   X,
 } from 'lucide-react';
@@ -113,8 +115,15 @@ function isNavActive(pathname: string, href: string, variant: PanelVariant) {
     if (href === '/dashboard/admin') {
       return pathname === href;
     }
+    if (href === '/dashboard/admin/members/inactive') {
+      return pathname === href || pathname.startsWith(`${href}/`);
+    }
     if (href === '/dashboard/admin/members') {
-      return pathname === href || pathname.startsWith('/dashboard/admin/members/');
+      return (
+        pathname === href ||
+        (pathname.startsWith('/dashboard/admin/members/') &&
+          !pathname.startsWith('/dashboard/admin/members/inactive'))
+      );
     }
     if (href.includes('/finance') || href.includes('/payments')) {
       return isFinanceNavItemActive(pathname, href, 'admin');
@@ -149,6 +158,12 @@ const SUPER_SETTINGS_LINK: NavItem = {
   href: '/dashboard/superadmin/settings',
   label: 'Settings',
   icon: <UserCog className="size-4 shrink-0 opacity-80" aria-hidden />,
+};
+
+const SUPER_BACKUP_LINK: NavItem = {
+  href: '/dashboard/superadmin/backup',
+  label: 'Backup & Restore',
+  icon: <Database className="size-4 shrink-0 opacity-80" aria-hidden />,
 };
 
 function financeSidebarIcon(href: string): React.ReactNode {
@@ -208,6 +223,11 @@ function superadminNavGroups(): AdminNavGroup[] {
       icon: <Users className="size-4 shrink-0 opacity-80" aria-hidden />,
       children: [
         { href: '/dashboard/superadmin/users', label: 'Members', icon: <Users className="size-3.5 opacity-70" /> },
+        {
+          href: '/dashboard/superadmin/users/inactive',
+          label: 'Inactive members',
+          icon: <UserX className="size-3.5 opacity-70" />,
+        },
         { href: '/dashboard/superadmin/admins', label: 'Admins', icon: <Shield className="size-3.5 opacity-70" /> },
         {
           href: '/dashboard/superadmin/pending-approvals',
@@ -308,6 +328,12 @@ const ADMIN_MEMBERS_LINK: NavItem = {
   href: '/dashboard/admin/members',
   label: 'Members',
   icon: <Users className="size-4 shrink-0 opacity-80" aria-hidden />,
+};
+
+const ADMIN_INACTIVE_MEMBERS_LINK: NavItem = {
+  href: '/dashboard/admin/members/inactive',
+  label: 'Inactive members',
+  icon: <UserX className="size-4 shrink-0 opacity-80" aria-hidden />,
 };
 
 const ADMIN_PENDING_LINK: NavItem = {
@@ -497,6 +523,14 @@ export function PanelLayout({
                   {ADMIN_MEMBERS_LINK.label}
                 </Link>
 
+                <Link
+                  href={ADMIN_INACTIVE_MEMBERS_LINK.href}
+                  className={`${NAV_TOP_LINK} ${isNavActive(pathname, ADMIN_INACTIVE_MEMBERS_LINK.href, variant) ? meta.navActive : meta.navIdle}`}
+                >
+                  {ADMIN_INACTIVE_MEMBERS_LINK.icon}
+                  {ADMIN_INACTIVE_MEMBERS_LINK.label}
+                </Link>
+
                 {/* Pending Approvals */}
                 <Link
                   href={ADMIN_PENDING_LINK.href}
@@ -653,13 +687,24 @@ export function PanelLayout({
           {/* ── Footer ── */}
           <div className="mt-4 space-y-1.5 border-t border-neutral-100 px-3 pt-4 dark:border-neutral-800">
             {variant === 'superadmin' ? (
-              <Link
-                href={SUPER_SETTINGS_LINK.href}
-                className={`${NAV_TOP_LINK} ${isNavActive(pathname, SUPER_SETTINGS_LINK.href, variant) ? meta.navActive : meta.navIdle}`}
-              >
-                {SUPER_SETTINGS_LINK.icon}
-                {SUPER_SETTINGS_LINK.label}
-              </Link>
+              <>
+                {user.role === 'SUPERADMIN' ? (
+                  <Link
+                    href={SUPER_BACKUP_LINK.href}
+                    className={`${NAV_TOP_LINK} ${isNavActive(pathname, SUPER_BACKUP_LINK.href, variant) ? meta.navActive : meta.navIdle}`}
+                  >
+                    {SUPER_BACKUP_LINK.icon}
+                    {SUPER_BACKUP_LINK.label}
+                  </Link>
+                ) : null}
+                <Link
+                  href={SUPER_SETTINGS_LINK.href}
+                  className={`${NAV_TOP_LINK} ${isNavActive(pathname, SUPER_SETTINGS_LINK.href, variant) ? meta.navActive : meta.navIdle}`}
+                >
+                  {SUPER_SETTINGS_LINK.icon}
+                  {SUPER_SETTINGS_LINK.label}
+                </Link>
+              </>
             ) : null}
             <button
               type="button"

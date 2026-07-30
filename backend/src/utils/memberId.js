@@ -179,10 +179,14 @@ function isMemberIdDuplicateKeyError(err) {
   return Boolean(err && err.code === 11000 && err.keyPattern && err.keyPattern.memberId);
 }
 
+/** Default sort for membership directories: sequential UCCZ-###### then name. */
+const MEMBER_LIST_SORT = { memberId: 1, fullName: 1, email: 1 };
+
 module.exports = {
   AUTO_PREFIX,
   AUTO_PATTERN,
   LEGACY_MEM_PATTERN,
+  MEMBER_LIST_SORT,
   formatMemberId,
   resolveMemberIdForChurch,
   dedupeGlobalMemberIds,

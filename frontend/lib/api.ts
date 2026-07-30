@@ -138,6 +138,8 @@ export type AuthUser = {
   privacyConsentAccepted?: boolean;
   privacyConsentAcceptedAt?: string | null;
   walletBalance?: number;
+  /** Optional per-member expected annual tithe (USD); overrides church default on reports. */
+  expectedYearlyTitheUsd?: number;
   /** True when listed on any `Conference.localLeadership` slot (from `/api/auth/me`). */
   isConferenceLeader?: boolean;
   conferenceLeadership?: Array<{

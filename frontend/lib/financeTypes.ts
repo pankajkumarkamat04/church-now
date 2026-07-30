@@ -12,6 +12,10 @@ export type FinanceTx = {
   amountDisplayTotal?: number | null;
   date: string | null;
   party: string;
+  /** Linked member user id when payment is tied to a user account. */
+  partyUserId?: string | null;
+  /** Resolved expected annual tithe USD (member override or church default). */
+  expectedYearlyTitheUsd?: number | null;
   description: string;
   status: string;
   reference: string;

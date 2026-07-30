@@ -156,6 +156,13 @@ export default function AdminMembersListPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
+            href="/dashboard/admin/members/inactive"
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 shadow-sm hover:bg-amber-100"
+          >
+            <UserX className="size-4" aria-hidden />
+            Inactive members
+          </Link>
+          <Link
             href="/dashboard/admin/members/create"
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-sky-500"
           >

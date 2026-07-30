@@ -53,6 +53,7 @@ const councilRegionController = require('../controllers/councilRegionController'
 const officeRoleController = require('../controllers/officeRoleController');
 const budgetController = require('../controllers/budgetController');
 const globalPaymentController = require('../controllers/globalPaymentController');
+const backupController = require('../controllers/backupController');
 
 const router = express.Router();
 
@@ -269,5 +270,27 @@ router.get('/accounting/global-payments/members', asyncHandler(globalPaymentCont
 router.get('/accounting/global-payments/members/:memberId', asyncHandler(globalPaymentController.getMemberFinancialSummary));
 router.post('/accounting/global-payments/members/:memberId/deposit', superadminFinanceReadOnly);
 router.post('/accounting/global-payments/members/:memberId/pay', superadminFinanceReadOnly);
+
+/** System backup & restore — SUPERADMIN only (DIY NDJSON, no mongodump). */
+router.get('/backups', requireSuperadminOnly(), asyncHandler(backupController.listBackups));
+router.post('/backups', requireSuperadminOnly(), asyncHandler(backupController.createBackup));
+router.post(
+  '/backups/upload',
+  requireSuperadminOnly(),
+  backupController.ensureTempDir,
+  backupController.upload.single('file'),
+  asyncHandler(backupController.uploadBackup)
+);
+router.post(
+  '/backups/restore-upload',
+  requireSuperadminOnly(),
+  backupController.ensureTempDir,
+  backupController.upload.single('file'),
+  asyncHandler(backupController.restoreUploaded)
+);
+router.get('/backups/:id', requireSuperadminOnly(), asyncHandler(backupController.getBackup));
+router.get('/backups/:id/download', requireSuperadminOnly(), asyncHandler(backupController.downloadBackup));
+router.delete('/backups/:id', requireSuperadminOnly(), asyncHandler(backupController.deleteBackup));
+router.post('/backups/:id/restore', requireSuperadminOnly(), asyncHandler(backupController.restoreBackup));
 
 module.exports = router;

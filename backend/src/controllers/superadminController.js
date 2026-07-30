@@ -23,7 +23,7 @@ const PastorTerm = require('../models/PastorTerm');
 const Event = require('../models/Event');
 const { populateLeadershipPaths } = require('../utils/churchLeadershipValidation');
 const { collectPastorUserIdsForRoster } = require('../utils/leadershipRosterPastors');
-const { resolveMemberIdForChurch, isMemberIdDuplicateKeyError } = require('../utils/memberId');
+const { resolveMemberIdForChurch, isMemberIdDuplicateKeyError, MEMBER_LIST_SORT } = require('../utils/memberId');
 const { validateNewPassword, generateTemporaryPassword } = require('../utils/passwordPolicy');
 const { issuePasswordResetLink } = require('../utils/passwordReset');
 const { collectCongregationRoleLabelsForUser } = require('../utils/churchMemberRoles');
@@ -37,6 +37,7 @@ const {
   applyMemberStatusChange,
   serializeStatusHistory,
   reasonLabel,
+  INACTIVE_REASONS,
 } = require('../utils/memberStatus');
 const { normalizeAndValidateGlobalCouncilIds } = require('../utils/globalCouncilIds');
 const { getPaginationParams, paginatedResponse } = require('../utils/paginate');
@@ -145,10 +146,15 @@ async function updateChurch(req, res) {
       'conference',
       'churchType',
       'mainChurch',
+      'expectedYearlyTitheUsd',
     ];
     const updates = {};
     for (const key of allowed) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
+    if (updates.expectedYearlyTitheUsd !== undefined) {
+      const n = Number(updates.expectedYearlyTitheUsd);
+      updates.expectedYearlyTitheUsd = Number.isFinite(n) && n > 0 ? n : 0;
     }
     const church = await Church.findByIdAndUpdate(req.params.id, { $set: updates }, {
       returnDocument: 'after',
@@ -233,7 +239,7 @@ async function listCouncilMembers(req, res) {
       role: { $in: ['MEMBER', 'ADMIN'] },
       councilIds: councilId,
     })
-      .sort({ fullName: 1, email: 1 })
+      .sort(MEMBER_LIST_SORT)
       .select('-password')
       .populate('church', 'name')
       .lean();
@@ -413,6 +419,7 @@ function toUserListItem(u, churchLeanForRoles = null) {
     inactiveReasonNote: u.inactiveReasonNote || '',
     inactiveAt: u.inactiveAt || null,
     statusHistory: serializeStatusHistory(u.statusHistory),
+    expectedYearlyTitheUsd: Number(u.expectedYearlyTitheUsd || 0),
   };
 }
 
@@ -514,6 +521,14 @@ async function listUsers(req, res) {
       filter.isActive = true;
     } else if (isActiveStr === 'false') {
       filter.isActive = false;
+    }
+
+    const inactiveReasonRaw = String(req.query.inactiveReason || '')
+      .trim()
+      .toUpperCase();
+    if (inactiveReasonRaw && INACTIVE_REASONS.includes(inactiveReasonRaw)) {
+      filter.isActive = false;
+      filter.inactiveReason = inactiveReasonRaw;
     }
 
     if (memberScope === 'local') {
@@ -634,7 +649,7 @@ async function listUsers(req, res) {
       User.find(filter)
         .populate('church', 'name conference')
         .populate('adminChurches', 'name')
-        .sort({ role: 1, email: 1 })
+        .sort(MEMBER_LIST_SORT)
         .select('-password')
         .skip(skip)
         .limit(limit),
@@ -793,6 +808,7 @@ async function updateUser(req, res) {
         'idNumber',
         'contactPhone',
         'memberBadgeType',
+        'expectedYearlyTitheUsd',
       ];
       const profilePatch = {};
       for (const k of profileKeys) {
@@ -1267,7 +1283,7 @@ async function listLeadershipRoster(req, res) {
         select: 'name conference churchType',
         populate: { path: 'conference', select: '_id name' },
       })
-      .sort({ fullName: 1, email: 1 })
+      .sort(MEMBER_LIST_SORT)
       .select('-password')
       .limit(3000)
       .lean();

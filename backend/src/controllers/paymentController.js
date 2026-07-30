@@ -13,6 +13,7 @@ const {
   executeWalletDeposit,
   executeCongregationPayment,
 } = require('../utils/churchPaymentFlow');
+const { MEMBER_LIST_SORT } = require('../utils/memberId');
 
 function churchId(req) {
   return req.user?.church;
@@ -111,7 +112,7 @@ async function listAdminMemberBalances(req, res) {
   const cid = churchId(req);
   if (!cid) return res.status(400).json({ message: 'No church assigned' });
   const rows = await User.find(churchPeopleFilter(cid))
-    .sort({ fullName: 1, email: 1 })
+    .sort(MEMBER_LIST_SORT)
     .select('fullName email walletBalance memberId memberRoleDisplay memberCategory role');
   return res.json(
     rows.map((row) => ({

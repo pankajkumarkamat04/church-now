@@ -185,6 +185,11 @@ const userSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    /**
+     * Optional per-member expected annual tithe (USD). When > 0, overrides church default
+     * on finance reports (Active = tithe ≥ 50% of prorated expected for the period).
+     */
+    expectedYearlyTitheUsd: { type: Number, default: 0, min: 0 },
     passwordResetToken: { type: String, select: false },
     passwordResetExpires: { type: Date, select: false },
   },

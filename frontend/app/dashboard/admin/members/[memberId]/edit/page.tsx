@@ -50,6 +50,7 @@ export default function AdminMemberEditPage() {
   const [idNumber, setIdNumber] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [memberBadgeType, setMemberBadgeType] = useState<'BADGED' | 'NON_BADGED'>('NON_BADGED');
+  const [expectedYearlyTitheUsd, setExpectedYearlyTitheUsd] = useState('');
   const [councils, setCouncils] = useState<Array<{ _id: string; name: string }>>([]);
   const [councilIds, setCouncilIds] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -77,6 +78,9 @@ export default function AdminMemberEditPage() {
     setIdNumber(p.idNumber || '');
     setContactPhone(p.contactPhone || '');
     setMemberBadgeType(p.memberBadgeType === 'BADGED' ? 'BADGED' : 'NON_BADGED');
+    setExpectedYearlyTitheUsd(
+      Number(p.expectedYearlyTitheUsd) > 0 ? String(p.expectedYearlyTitheUsd) : ''
+    );
     setCouncilIds(Array.isArray(p.councilIds) ? p.councilIds : []);
   }, [token, memberId]);
 
@@ -120,6 +124,7 @@ export default function AdminMemberEditPage() {
       address,
       councilIds,
       memberBadgeType,
+      expectedYearlyTitheUsd: Number(expectedYearlyTitheUsd) > 0 ? Number(expectedYearlyTitheUsd) : 0,
       // Keep pending registrations inactive until approved.
       ...(pending ? { isActive: false } : {}),
     };
@@ -238,6 +243,24 @@ export default function AdminMemberEditPage() {
             <div>
               <label className="mb-1 block text-xs font-medium text-neutral-600">Contact phone</label>
               <input value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} className={field} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-neutral-600">
+                Expected yearly tithe (USD)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={expectedYearlyTitheUsd}
+                onChange={(e) => setExpectedYearlyTitheUsd(e.target.value)}
+                placeholder="Leave blank to use church default"
+                className={field}
+              />
+              <p className="mt-1 text-xs text-neutral-500">
+                Optional. Reports mark Active when tithe paid is at least 50% of expected (prorated to the
+                period).
+              </p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-neutral-600">Sex</label>

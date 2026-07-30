@@ -87,4 +87,6 @@ export type ChurchRecord = {
   latitude?: number | null;
   longitude?: number | null;
   isActive?: boolean;
+  /** Default expected annual tithe (USD) for members of this church. */
+  expectedYearlyTitheUsd?: number;
 };

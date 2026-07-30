@@ -84,6 +84,11 @@ const churchSchema = new mongoose.Schema(
     email: { type: String, trim: true, lowercase: true, default: '' },
     latitude: { type: Number, default: null },
     longitude: { type: Number, default: null },
+    /**
+     * Default expected annual tithe (USD) for members of this church.
+     * Used on finance reports: Active when tithe paid ≥ 50% of (prorated) expected.
+     */
+    expectedYearlyTitheUsd: { type: Number, default: 0, min: 0 },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

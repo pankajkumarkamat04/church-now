@@ -6,16 +6,20 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { canAccessMemberPortal, getDefaultDashboardPath, useAuth } from '@/contexts/AuthContext';
+import { labelForPaymentType, PAYMENT_OPTION_LABELS } from '@/lib/payments';
+
+type PaymentLine = { paymentType: string; amount: number };
 
 type PaymentRow = {
   _id: string;
-  paymentOption: string;
-  source: string;
   amount: number;
   currency: string;
   note?: string;
   paidAt?: string;
   createdAt?: string;
+  source?: string;
+  receiptNumber?: string;
+  paymentLines?: PaymentLine[];
 };
 
 type ActivityRow = {
@@ -26,12 +30,27 @@ type ActivityRow = {
   currency: string;
   summary: string;
   dateLabel: string;
+  receiptLabel: string;
 };
 
 function parseTime(d?: string | null): number {
   if (!d) return 0;
   const t = new Date(d).getTime();
   return Number.isFinite(t) ? t : 0;
+}
+
+function paymentSummary(r: PaymentRow): string {
+  const lines = Array.isArray(r.paymentLines) ? r.paymentLines.filter((l) => Number(l.amount) > 0) : [];
+  if (lines.length > 0) {
+    return lines
+      .map((line) => {
+        const label = labelForPaymentType(String(line.paymentType || ''), PAYMENT_OPTION_LABELS);
+        return `${label} ${Number(line.amount).toFixed(2)}`;
+      })
+      .join(', ');
+  }
+  if (r.note && String(r.note).trim()) return String(r.note).trim();
+  return 'Payment';
 }
 
 export default function MemberFinanceRecordsPage() {
@@ -72,6 +91,30 @@ export default function MemberFinanceRecordsPage() {
     }
   }, [user, token, load]);
 
+  const totalsByType = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of payments) {
+      const lines = Array.isArray(r.paymentLines) ? r.paymentLines : [];
+      if (lines.length > 0) {
+        for (const line of lines) {
+          const code = String(line.paymentType || '').toUpperCase();
+          if (!code) continue;
+          map.set(code, (map.get(code) || 0) + (Number(line.amount) || 0));
+        }
+      } else if (Number(r.amount) > 0) {
+        map.set('PAYMENT', (map.get('PAYMENT') || 0) + Number(r.amount));
+      }
+    }
+    return [...map.entries()]
+      .filter(([, amt]) => amt > 0)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([code, amount]) => ({
+        code,
+        label: labelForPaymentType(code, PAYMENT_OPTION_LABELS),
+        amount,
+      }));
+  }, [payments]);
+
   const activity = useMemo(() => {
     const rows: ActivityRow[] = [];
     for (const r of payments) {
@@ -82,8 +125,9 @@ export default function MemberFinanceRecordsPage() {
         sortTime: t,
         amount: r.amount,
         currency: r.currency,
-        summary: r.note ? `${r.paymentOption} · ${r.note}` : `${r.paymentOption} · ${r.source}`,
+        summary: paymentSummary(r),
         dateLabel: r.paidAt ? new Date(r.paidAt).toLocaleDateString() : '—',
+        receiptLabel: r.receiptNumber ? String(r.receiptNumber) : '—',
       });
     }
     rows.sort((a, b) => b.sortTime - a.sortTime);
@@ -116,31 +160,45 @@ export default function MemberFinanceRecordsPage() {
           Loading…
         </div>
       ) : (
-        <div className="mt-6 table-scroll overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-neutral-50 text-neutral-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">Type</th>
-                <th className="px-4 py-2 font-medium">Summary</th>
-                <th className="px-4 py-2 font-medium">Amount</th>
-                <th className="px-4 py-2 font-medium">Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activity.map((r) => (
-                <tr key={r.id} className="border-t border-neutral-100">
-                  <td className="px-4 py-2 font-medium text-neutral-800">{r.kind}</td>
-                  <td className="px-4 py-2 text-neutral-700">{r.summary}</td>
-                  <td className="px-4 py-2 tabular-nums">USD {r.amount.toFixed(2)}</td>
-                  <td className="px-4 py-2 text-neutral-600">{r.dateLabel}</td>
-                </tr>
+        <>
+          {totalsByType.length > 0 ? (
+            <div className="mt-6 flex flex-wrap gap-2 text-xs">
+              {totalsByType.map((t) => (
+                <span
+                  key={t.code}
+                  className="rounded-full border border-neutral-200 bg-white px-3 py-1.5 font-medium text-neutral-800 shadow-sm"
+                >
+                  {t.label} · USD {t.amount.toFixed(2)}
+                </span>
               ))}
-            </tbody>
-          </table>
-          {activity.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-neutral-500">No finance activity yet.</p>
+            </div>
           ) : null}
-        </div>
+          <div className="mt-4 table-scroll overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Date</th>
+                  <th className="px-4 py-2 font-medium">Breakdown</th>
+                  <th className="px-4 py-2 font-medium">Amount</th>
+                  <th className="px-4 py-2 font-medium">Receipt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activity.map((r) => (
+                  <tr key={r.id} className="border-t border-neutral-100">
+                    <td className="px-4 py-2 text-neutral-600">{r.dateLabel}</td>
+                    <td className="px-4 py-2 text-neutral-700">{r.summary}</td>
+                    <td className="px-4 py-2 tabular-nums">USD {r.amount.toFixed(2)}</td>
+                    <td className="px-4 py-2 text-neutral-600">{r.receiptLabel}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {activity.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-neutral-500">No finance activity yet.</p>
+            ) : null}
+          </div>
+        </>
       )}
     </div>
   );

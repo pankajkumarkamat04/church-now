@@ -37,9 +37,14 @@ export type FinanceReportExportInput = {
   incomeMatrix: {
     rows: Array<{
       party: string;
+      memberId?: string;
       churchName: string | null;
       totals: Record<string, number>;
       rowTotal: number;
+      activityStatus?: 'ACTIVE' | 'INACTIVE' | 'UNKNOWN';
+      expectedYearlyTitheUsd?: number;
+      expectedForPeriodUsd?: number;
+      tithePaidUsd?: number;
     }>;
     columnTotals: Record<string, number>;
     grandTotal: number;
@@ -53,6 +58,11 @@ export type FinanceReportExportInput = {
   transactionRows: FinanceTx[];
   getAmountDisplay: (r: FinanceTx) => number;
 };
+
+function payerLabel(row: { party: string; memberId?: string }): string {
+  const id = row.memberId ? String(row.memberId).trim() : '';
+  return id ? `${id} · ${row.party}` : row.party;
+}
 
 function baseFilename(input: FinanceReportExportInput): string {
   const d = new Date();
@@ -143,19 +153,22 @@ export async function downloadFinanceReportPdf(input: FinanceReportExportInput):
         ...(input.showChurchCol ? ['Church'] : []),
         ...opts.map(optLabel),
         'Total USD',
+        'Status',
       ],
     ];
     const bodyData = input.incomeMatrix.rows.map((row) => [
-      row.party,
+      payerLabel(row),
       ...(input.showChurchCol ? [row.churchName || '—'] : []),
       ...opts.map((opt) => formatNum(row.totals[opt])),
       formatNum(row.rowTotal),
+      row.activityStatus === 'ACTIVE' ? 'Active' : row.activityStatus === 'INACTIVE' ? 'Inactive' : '—',
     ]);
     const footerRow = [
       'Total income USD',
       ...(input.showChurchCol ? [''] : []),
       ...opts.map((opt) => formatNum(input.incomeMatrix.columnTotals[opt])),
       formatNum(input.incomeMatrix.grandTotal),
+      '',
     ];
     const incomeRowCount = bodyData.length;
 
@@ -310,16 +323,17 @@ export function downloadFinanceReportSpreadsheet(input: FinanceReportExportInput
       ['Scope:', input.scopeLabel, '', ''],
       ['Period:', input.periodText, '', ''],
       [],
-      ['Payer / member', ...(input.showChurchCol ? ['Church'] : []), ...opts.map(optLabel), 'Total USD'],
+      ['Payer / member', ...(input.showChurchCol ? ['Church'] : []), ...opts.map(optLabel), 'Total USD', 'Status'],
     ];
     for (const row of input.incomeMatrix.rows) {
       aoa.push([
-        row.party,
+        payerLabel(row),
         ...(input.showChurchCol ? [row.churchName || ''] : []),
         ...opts.map((opt) =>
           Number.isFinite(row.totals[opt]) ? Math.round(row.totals[opt] * 100) / 100 : ''
         ),
         Number.isFinite(row.rowTotal) ? Math.round(row.rowTotal * 100) / 100 : '',
+        row.activityStatus === 'ACTIVE' ? 'Active' : row.activityStatus === 'INACTIVE' ? 'Inactive' : '—',
       ]);
     }
     if (input.incomeMatrix.rows.length > 0) {
@@ -334,6 +348,7 @@ export function downloadFinanceReportSpreadsheet(input: FinanceReportExportInput
         Number.isFinite(input.incomeMatrix.grandTotal)
           ? Math.round(input.incomeMatrix.grandTotal * 100) / 100
           : '',
+        '',
       ]);
     }
     const ws = XLSX.utils.aoa_to_sheet(prependBranding(aoa, branding));

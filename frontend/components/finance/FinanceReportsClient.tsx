@@ -42,10 +42,19 @@ import {
 } from '@/lib/financeReportExport';
 import type { FinanceTx } from '@/lib/financeTypes';
 import { Pagination } from '@/components/ui/Pagination';
+import {
+  daysBetweenIsoDates,
+  daysInDateRange,
+  expectedTitheForPeriod,
+  titheActivityLabel,
+  titheActivityStatus,
+} from '@/lib/titheActivity';
 
 export type { FinanceTx } from '@/lib/financeTypes';
 
 const TX_PAGE_DEFAULT = 50;
+
+type MemberActivityFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 
 function emptyPaymentOptionTotals(codes: string[]): Record<string, number> {
   return Object.fromEntries(codes.map((k) => [k, 0]));
@@ -79,6 +88,15 @@ function paymentCodesFromTransactions(
   return [...set];
 }
 
+type MemberRosterRow = {
+  userId: string;
+  memberId: string;
+  fullName: string;
+  expectedYearlyTitheUsd: number;
+  churchId: string;
+  churchName: string | null;
+};
+
 type Summary = {
   churchId: string | null;
   from: string | null;
@@ -89,6 +107,8 @@ type Summary = {
   >;
   counts: { payments: number; expenses: number };
   incomeByChurch?: Array<{ churchId: string | null; churchName: string; totalIncome: number }>;
+  /** Present on single-church summaries — used to seed $0 Income-by-payer rows. */
+  memberRoster?: MemberRosterRow[];
   transactions: FinanceTx[];
   transactionMeta: { total: number; returned: number; truncated: boolean };
 };
@@ -190,6 +210,7 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
     EXPENSE: true,
   });
   const [search, setSearch] = useState('');
+  const [activityFilter, setActivityFilter] = useState<MemberActivityFilter>('ALL');
   const [displayCurrency, setDisplayCurrency] = useState<DisplayCurrency>('USD');
   const [rates, setRates] = useState<PublicCurrencyRates | null>(null);
   const [adminChurch, setAdminChurch] = useState<ChurchBrandingSource | null>(null);
@@ -292,59 +313,6 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
     return { ...PAYMENT_OPTION_LABELS } as Record<string, string>;
   }, [variant, adminPaymentTypes]);
 
-  const txTotalPages = Math.max(1, Math.ceil(filteredRows.length / txPageSize));
-  const pagedRows = useMemo(
-    () => filteredRows.slice((txPage - 1) * txPageSize, txPage * txPageSize),
-    [filteredRows, txPage, txPageSize]
-  );
-
-  const amountBarData = useMemo(() => {
-    const m: Record<string, number> = { PAYMENT: 0, EXPENSE: 0 }; 
-    for (const r of filteredRows) {
-      const amt =
-        rates && displayCurrency !== 'USD'
-          ? usdToDisplayAmount(r.amount, displayCurrency, rates.foreignPerUsd)
-          : r.amount;
-      m[r.kind] = (m[r.kind] || 0) + amt;
-    }
-    return KINDS.map((k) => ({
-      name: k.label,
-      amount: m[k.id] ?? 0,
-      kind: k.id,
-    })).filter((d) => kindToggles[d.kind]);
-  }, [filteredRows, displayCurrency, kindToggles, rates]);
-
-  const summaryForDisplay = useMemo(() => {
-    const usd = summary?.byCurrency?.USD;
-    if (!usd) return summary?.byCurrency || {};
-    if (!rates || displayCurrency === 'USD') {
-      return { USD: usd };
-    }
-    const mul = rates.foreignPerUsd[displayCurrency];
-    if (!mul || !Number.isFinite(mul)) {
-      return { USD: usd };
-    }
-    return {
-      [displayCurrency]: {
-        payments: usd.payments * mul,
-        expenses: usd.expenses * mul,
-        incomeTotal: usd.incomeTotal * mul,
-        net: usd.net * mul,
-      },
-    };
-  }, [summary, displayCurrency, rates]);
-
-  const countPieData = useMemo(() => {
-    const m: Record<string, number> = { PAYMENT: 0, EXPENSE: 0 };
-    for (const r of filteredRows) {
-      m[r.kind] = (m[r.kind] || 0) + 1;
-    }
-    return KINDS.filter((k) => kindToggles[k.id]).map((k) => ({
-      name: k.label,
-      value: m[k.id] ?? 0,
-    }));
-  }, [filteredRows, kindToggles]);
-
   const showChurchCol = variant === 'superadmin' && !churchId;
   const churchIncomeRows = useMemo(() => {
     if (variant !== 'superadmin' || churchId) return [];
@@ -356,24 +324,65 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
       return { rows: [], columnTotals: emptyPaymentOptionTotals(paymentColumnCodes), grandTotal: 0 };
     }
     const payRows = (filteredRows || []).filter((r) => r.kind === 'PAYMENT');
+    const periodDays =
+      daysInDateRange(from || summary?.from, to || summary?.to) ??
+      daysBetweenIsoDates(payRows.map((r) => r.date));
+
+    const seedRoster = !showChurchCol && Array.isArray(summary?.memberRoster) ? summary!.memberRoster! : [];
+
     const byKey = new Map<
       string,
-      { party: string; churchName: string | null; totals: Record<string, number> }
+      {
+        party: string;
+        partyUserId: string | null;
+        memberId: string;
+        churchName: string | null;
+        churchId: string | null;
+        totals: Record<string, number>;
+        expectedYearlyTitheUsd: number;
+      }
     >();
+
+    for (const m of seedRoster) {
+      const partyUserId = String(m.userId);
+      const ck = `user:${partyUserId}`;
+      byKey.set(ck, {
+        party: String(m.fullName || '—').trim() || '—',
+        partyUserId,
+        memberId: String(m.memberId || ''),
+        churchName: m.churchName || null,
+        churchId: m.churchId || null,
+        totals: emptyPaymentOptionTotals(paymentColumnCodes),
+        expectedYearlyTitheUsd: Number(m.expectedYearlyTitheUsd) || 0,
+      });
+    }
+
     for (const r of payRows) {
+      const partyUserId = r.partyUserId ? String(r.partyUserId) : null;
+      const partyKey = partyUserId
+        ? `user:${partyUserId}`
+        : `name:${String(r.party || '').trim()}`;
       const ck =
         variant === 'superadmin' && showChurchCol
-          ? `${r.churchId || r.churchName || ''}::${String(r.party || '').trim()}`
-          : String(r.party || '').trim();
+          ? `${r.churchId || r.churchName || ''}::${partyKey}`
+          : partyKey;
       if (!byKey.has(ck)) {
         byKey.set(ck, {
           party: String(r.party || '').trim() || '—',
+          partyUserId,
+          memberId: '',
           churchName: r.churchName || null,
+          churchId: r.churchId || null,
           totals: emptyPaymentOptionTotals(paymentColumnCodes),
+          expectedYearlyTitheUsd: Number(r.expectedYearlyTitheUsd) || 0,
         });
       }
       const agg = byKey.get(ck)!;
       addBreakdownToTotals(agg.totals, r.paymentLineBreakdown);
+      const rowExpected = Number(r.expectedYearlyTitheUsd) || 0;
+      if (rowExpected > agg.expectedYearlyTitheUsd) agg.expectedYearlyTitheUsd = rowExpected;
+      if (r.party && (!agg.party || agg.party === '—')) agg.party = String(r.party).trim();
+      if (!agg.partyUserId && partyUserId) agg.partyUserId = partyUserId;
     }
 
     const sorted = [...byKey.values()].sort((a, b) => {
@@ -381,13 +390,27 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
         sensitivity: 'base',
       });
       if (ca !== 0) return ca;
+      const mid = String(a.memberId || '').localeCompare(String(b.memberId || ''), undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      if (mid !== 0) return mid;
       return a.party.localeCompare(b.party, undefined, { sensitivity: 'base' });
     });
 
     const rows = sorted.map((row) => {
       let rowTotal = 0;
       for (const opt of paymentColumnCodes) rowTotal += row.totals[opt] || 0;
-      return { ...row, rowTotal };
+      const tithePaidUsd = Number(row.totals.TITHE) || 0;
+      const expectedForPeriodUsd = expectedTitheForPeriod(row.expectedYearlyTitheUsd, periodDays);
+      const activityStatus = titheActivityStatus(tithePaidUsd, expectedForPeriodUsd);
+      return {
+        ...row,
+        rowTotal,
+        tithePaidUsd,
+        expectedForPeriodUsd,
+        activityStatus,
+      };
     });
 
     const columnTotals = emptyPaymentOptionTotals(paymentColumnCodes);
@@ -400,7 +423,146 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
     }
 
     return { rows, columnTotals, grandTotal };
-  }, [filteredRows, kindToggles.PAYMENT, variant, showChurchCol, paymentColumnCodes]);
+  }, [
+    filteredRows,
+    kindToggles.PAYMENT,
+    variant,
+    showChurchCol,
+    paymentColumnCodes,
+    from,
+    to,
+    summary?.from,
+    summary?.to,
+    summary?.memberRoster,
+  ]);
+
+  const activityCounts = useMemo(() => {
+    let active = 0;
+    let inactive = 0;
+    let unknown = 0;
+    let activeIncome = 0;
+    let inactiveIncome = 0;
+    for (const row of incomeMatrix.rows) {
+      if (row.activityStatus === 'ACTIVE') {
+        active += 1;
+        activeIncome += row.rowTotal;
+      } else if (row.activityStatus === 'INACTIVE') {
+        inactive += 1;
+        inactiveIncome += row.rowTotal;
+      } else {
+        unknown += 1;
+      }
+    }
+    return { active, inactive, unknown, activeIncome, inactiveIncome };
+  }, [incomeMatrix.rows]);
+
+  const displayIncomeMatrix = useMemo(() => {
+    if (activityFilter === 'ALL') return incomeMatrix;
+    const rows = incomeMatrix.rows.filter((row) => row.activityStatus === activityFilter);
+    const columnTotals = emptyPaymentOptionTotals(paymentColumnCodes);
+    let grandTotal = 0;
+    for (const row of rows) {
+      for (const opt of paymentColumnCodes) {
+        columnTotals[opt] += row.totals[opt] || 0;
+      }
+      grandTotal += row.rowTotal;
+    }
+    return { rows, columnTotals, grandTotal };
+  }, [incomeMatrix, activityFilter, paymentColumnCodes]);
+
+  /** Payment rows belonging to members matching the Active/Inactive filter. */
+  const activityFilteredRows = useMemo(() => {
+    if (activityFilter === 'ALL') return filteredRows;
+    const allowedUserIds = new Set<string>();
+    const allowedNames = new Set<string>();
+    for (const row of displayIncomeMatrix.rows) {
+      if (row.partyUserId) allowedUserIds.add(row.partyUserId);
+      else allowedNames.add(`${row.churchId || ''}::${row.party}`);
+    }
+    return filteredRows.filter((r) => {
+      if (r.kind !== 'PAYMENT') return true;
+      if (r.partyUserId && allowedUserIds.has(String(r.partyUserId))) return true;
+      const nameKey = `${r.churchId || ''}::${String(r.party || '').trim()}`;
+      return allowedNames.has(nameKey);
+    });
+  }, [filteredRows, activityFilter, displayIncomeMatrix.rows]);
+
+  const txTotalPages = Math.max(1, Math.ceil(activityFilteredRows.length / txPageSize));
+  const pagedRows = useMemo(
+    () => activityFilteredRows.slice((txPage - 1) * txPageSize, txPage * txPageSize),
+    [activityFilteredRows, txPage, txPageSize]
+  );
+
+  const amountBarData = useMemo(() => {
+    const m: Record<string, number> = { PAYMENT: 0, EXPENSE: 0 };
+    for (const r of activityFilteredRows) {
+      const amt =
+        rates && displayCurrency !== 'USD'
+          ? usdToDisplayAmount(r.amount, displayCurrency, rates.foreignPerUsd)
+          : r.amount;
+      m[r.kind] = (m[r.kind] || 0) + amt;
+    }
+    return KINDS.map((k) => ({
+      name: k.label,
+      amount: m[k.id] ?? 0,
+      kind: k.id,
+    })).filter((d) => kindToggles[d.kind]);
+  }, [activityFilteredRows, displayCurrency, kindToggles, rates]);
+
+  const countPieData = useMemo(() => {
+    const m: Record<string, number> = { PAYMENT: 0, EXPENSE: 0 };
+    for (const r of activityFilteredRows) {
+      m[r.kind] = (m[r.kind] || 0) + 1;
+    }
+    return KINDS.filter((k) => kindToggles[k.id]).map((k) => ({
+      name: k.label,
+      value: m[k.id] ?? 0,
+    }));
+  }, [activityFilteredRows, kindToggles]);
+
+  const summaryForDisplay = useMemo(() => {
+    if (activityFilter === 'ALL') {
+      const usd = summary?.byCurrency?.USD;
+      if (!usd) return summary?.byCurrency || {};
+      if (!rates || displayCurrency === 'USD') return { USD: usd };
+      const mul = rates.foreignPerUsd[displayCurrency];
+      if (!mul || !Number.isFinite(mul)) return { USD: usd };
+      return {
+        [displayCurrency]: {
+          payments: usd.payments * mul,
+          expenses: usd.expenses * mul,
+          incomeTotal: usd.incomeTotal * mul,
+          net: usd.net * mul,
+        },
+      };
+    }
+    let payments = 0;
+    let expenses = 0;
+    for (const r of activityFilteredRows) {
+      const amt = Number(r.amount) || 0;
+      if (r.kind === 'PAYMENT') payments += amt;
+      else if (r.kind === 'EXPENSE') expenses += amt;
+    }
+    const usd = { payments, expenses, incomeTotal: payments, net: payments - expenses };
+    if (!rates || displayCurrency === 'USD') return { USD: usd };
+    const mul = rates.foreignPerUsd[displayCurrency];
+    if (!mul || !Number.isFinite(mul)) return { USD: usd };
+    return {
+      [displayCurrency]: {
+        payments: usd.payments * mul,
+        expenses: usd.expenses * mul,
+        incomeTotal: usd.incomeTotal * mul,
+        net: usd.net * mul,
+      },
+    };
+  }, [summary, displayCurrency, rates, activityFilter, activityFilteredRows]);
+
+  const activityFilterLabel =
+    activityFilter === 'ACTIVE'
+      ? 'Active members only'
+      : activityFilter === 'INACTIVE'
+        ? 'Inactive members only'
+        : 'All members';
 
   /** Expenditure grouped by expense category (`paymentWay` on expense lines), USD. */
   const expenditureByCategory = useMemo(() => {
@@ -444,21 +606,22 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
 
   const financeExportPayload = useMemo((): FinanceReportExportInput | null => {
     if (!summary) return null;
+    const periodBase = exportPeriodText(summary);
     return {
       variant,
       scopeLabel: exportScopeLabel(summary, variant, churches),
-      periodText: exportPeriodText(summary),
+      periodText: `${periodBase} · ${activityFilterLabel}`,
       displayCurrency,
       showChurchCol,
       branding: reportBranding,
       paymentOptions: paymentColumnCodes,
       paymentOptionLabels: paymentTypeLabels,
       incomeIncluded: kindToggles.PAYMENT ?? true,
-      incomeMatrix,
+      incomeMatrix: displayIncomeMatrix,
       expenseIncluded: kindToggles.EXPENSE ?? true,
       expenditureByCategory,
       summaryForDisplay,
-      transactionRows: filteredRows,
+      transactionRows: activityFilteredRows,
       getAmountDisplay,
     };
   }, [
@@ -470,13 +633,14 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
     showChurchCol,
     kindToggles.PAYMENT,
     kindToggles.EXPENSE,
-    incomeMatrix,
+    displayIncomeMatrix,
     expenditureByCategory,
     summaryForDisplay,
-    filteredRows,
+    activityFilteredRows,
     getAmountDisplay,
     paymentColumnCodes,
     paymentTypeLabels,
+    activityFilterLabel,
   ]);
 
   if (!user || (variant === 'admin' && user.role !== 'ADMIN') || (variant === 'superadmin' && user.role !== 'SUPERADMIN')) {
@@ -596,6 +760,21 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
           </div>
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <div>
+              <label className="mb-1 block text-xs font-medium text-neutral-600">Member status</label>
+              <select
+                value={activityFilter}
+                onChange={(e) => {
+                  setActivityFilter(e.target.value as MemberActivityFilter);
+                  setTxPage(1);
+                }}
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              >
+                <option value="ALL">All members</option>
+                <option value="ACTIVE">Active only</option>
+                <option value="INACTIVE">Inactive only</option>
+              </select>
+            </div>
+            <div>
               <label className="mb-1 block text-xs font-medium text-neutral-600">Search</label>
               <input
                 value={search}
@@ -709,7 +888,7 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
                       </p>
                     </div>
                     <p className="text-sm font-semibold tabular-nums text-emerald-900 dark:text-emerald-300">
-                      {formatDashboardAmount(incomeMatrix.columnTotals[opt] || 0)}
+                      {formatDashboardAmount(displayIncomeMatrix.columnTotals[opt] || 0)}
                     </p>
                   </div>
                 ))}
@@ -725,7 +904,7 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
                   Total unified income ({displayCurrency})
                 </span>
                 <span className="text-lg font-bold tabular-nums text-emerald-950 dark:text-emerald-300">
-                  {formatDashboardAmount(incomeMatrix.grandTotal)}
+                  {formatDashboardAmount(displayIncomeMatrix.grandTotal)}
                 </span>
               </div>
             </div>
@@ -773,11 +952,35 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
                 }
               >
                 <h2 className="text-base font-bold text-neutral-900">Income by payer (USD)</h2>
-                <p className="mt-1 text-xs font-medium text-neutral-600">{exportPeriodText(summary)}</p>
+                <p className="mt-1 text-xs font-medium text-neutral-600">
+                  {exportPeriodText(summary)} · {activityFilterLabel}
+                </p>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Status uses tithe only: <strong>Active</strong> when tithe paid is at least 50% of expected
+                  yearly tithe (prorated to this period). Set expected amounts on the church (default) or member
+                  profile.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-semibold text-emerald-800">
+                    Active {activityCounts.active} · ${formatUsdAnalysis(activityCounts.activeIncome)}
+                  </span>
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">
+                    Inactive {activityCounts.inactive} · ${formatUsdAnalysis(activityCounts.inactiveIncome)}
+                  </span>
+                  {activityCounts.unknown > 0 ? (
+                    <span className="rounded-full bg-neutral-100 px-2.5 py-1 font-medium text-neutral-600">
+                      No expected set {activityCounts.unknown}
+                    </span>
+                  ) : null}
+                </div>
               </div>
-              {incomeMatrix.rows.length === 0 ? (
+              {displayIncomeMatrix.rows.length === 0 ? (
                 <p className="px-4 py-8 text-center text-sm text-neutral-500">
-                  No payment rows in range (enable <strong>Payment</strong> above, or widen dates / church scope).
+                  {activityFilter === 'ALL'
+                    ? (summary?.memberRoster?.length
+                        ? <>Enable <strong>Payment</strong> above to list members, or widen dates.</>
+                        : <>No members or payment rows in this scope (enable <strong>Payment</strong>, or select a church / widen dates).</>)
+                    : `No ${activityFilter === 'ACTIVE' ? 'active' : 'inactive'} members in this range.`}
                 </p>
               ) : (
                 <table className="w-full min-w-[1100px] border-collapse text-left text-xs sm:text-sm">
@@ -803,23 +1006,33 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
                       <th className="whitespace-nowrap border-l border-neutral-200 px-3 py-2 text-right font-bold uppercase text-neutral-900">
                         Total USD
                       </th>
+                      <th className="whitespace-nowrap border-l border-neutral-200 px-3 py-2 text-center font-bold uppercase text-neutral-900">
+                        Status
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {incomeMatrix.rows.map((row) => (
+                    {displayIncomeMatrix.rows.map((row) => (
                       <tr
-                        key={`${row.churchName ?? ''}:${row.party}`}
+                        key={`${row.churchName ?? ''}:${row.partyUserId || row.party}`}
                         className="border-b border-neutral-100 odd:bg-white even:bg-neutral-50/80"
                       >
                         <td className="sticky left-0 z-10 max-w-[220px] border-r border-neutral-100 bg-[inherit] px-3 py-1.5 font-medium text-neutral-900">
-                          {row.party}
+                          {row.memberId ? (
+                            <span className="block">
+                              <span className="font-mono text-[11px] text-neutral-500">{row.memberId}</span>
+                              <span className="mt-0.5 block">{row.party}</span>
+                            </span>
+                          ) : (
+                            row.party
+                          )}
                         </td>
                         {showChurchCol ? (
                           <td className="max-w-[140px] border-r border-neutral-100 px-2 py-1.5 text-neutral-700">
                             {row.churchName || '—'}
                           </td>
                         ) : null}
-                        {PAYMENT_OPTIONS.map((opt) => {
+                        {paymentColumnCodes.map((opt) => {
                           const v = row.totals[opt] || 0;
                           return (
                             <td key={opt} className="whitespace-nowrap px-1 py-1.5 text-right tabular-nums text-neutral-800">
@@ -829,6 +1042,21 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
                         })}
                         <td className="whitespace-nowrap border-l border-neutral-200 px-3 py-1.5 text-right font-semibold tabular-nums text-neutral-900">
                           {formatUsdAnalysis(row.rowTotal)}
+                        </td>
+                        <td className="whitespace-nowrap border-l border-neutral-200 px-3 py-1.5 text-center">
+                          {row.activityStatus === 'ACTIVE' ? (
+                            <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                              Active
+                            </span>
+                          ) : row.activityStatus === 'INACTIVE' ? (
+                            <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                              Inactive
+                            </span>
+                          ) : (
+                            <span className="text-xs text-neutral-400" title="Set expected yearly tithe on church or member">
+                              {titheActivityLabel(row.activityStatus)}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -844,15 +1072,19 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
                         className="sticky left-0 z-10 px-3 py-2.5 font-bold uppercase tracking-wide"
                       >
                         Total income USD
+                        {activityFilter !== 'ALL'
+                          ? ` (${activityFilter === 'ACTIVE' ? 'active' : 'inactive'})`
+                          : ''}
                       </td>
                       {paymentColumnCodes.map((opt) => (
                         <td key={opt} className="whitespace-nowrap px-1 py-2.5 text-right text-sm font-bold tabular-nums">
-                          {formatUsdAnalysis(incomeMatrix.columnTotals[opt] || 0)}
+                          {formatUsdAnalysis(displayIncomeMatrix.columnTotals[opt] || 0)}
                         </td>
                       ))}
                       <td className="whitespace-nowrap border-l border-white/20 px-3 py-2.5 text-right text-base font-bold tabular-nums">
-                        {formatUsdAnalysis(incomeMatrix.grandTotal)}
+                        {formatUsdAnalysis(displayIncomeMatrix.grandTotal)}
                       </td>
+                      <td className="border-l border-white/20 px-3 py-2.5" />
                     </tr>
                   </tfoot>
                 </table>
@@ -989,7 +1221,8 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
             <div className="border-b border-neutral-100 bg-neutral-50 px-4 py-2">
               <h2 className="text-sm font-semibold text-neutral-900">Payment &amp; expense lines</h2>
               <p className="text-xs text-neutral-500">
-                {filteredRows.length} rows · Server {summary.transactionMeta?.returned}
+                {activityFilteredRows.length} rows · Server {summary.transactionMeta?.returned}
+                {activityFilter !== 'ALL' ? ` · ${activityFilterLabel}` : ''}
                 {summary.transactionMeta && summary.transactionMeta.total !== summary.transactionMeta.returned
                   ? ` / ${summary.transactionMeta.total}`
                   : ''}
@@ -1051,13 +1284,13 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
                 </tbody>
               </table>
             </div>
-            {filteredRows.length === 0 ? (
+            {activityFilteredRows.length === 0 ? (
               <p className="px-4 py-8 text-center text-sm text-neutral-500">No rows match the current filters.</p>
             ) : null}
             <Pagination
               page={txPage}
               totalPages={txTotalPages}
-              total={filteredRows.length}
+              total={activityFilteredRows.length}
               limit={txPageSize}
               onPageChange={setTxPage}
               onPageSizeChange={(n) => {

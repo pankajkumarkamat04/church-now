@@ -47,6 +47,7 @@ export default function SuperadminUserEditPage() {
   const [councilIds, setCouncilIds] = useState<string[]>([]);
   const [memberCategory, setMemberCategory] = useState<MemberCategory>('MEMBER');
   const [memberBadgeType, setMemberBadgeType] = useState<'BADGED' | 'NON_BADGED'>('NON_BADGED');
+  const [expectedYearlyTitheUsd, setExpectedYearlyTitheUsd] = useState('');
   const [fullName, setFullName] = useState('');
   const [firstName, setFirstName] = useState('');
   const [surname, setSurname] = useState('');
@@ -97,6 +98,9 @@ export default function SuperadminUserEditPage() {
       setCouncilIds(Array.isArray(u.councilIds) ? u.councilIds : []);
       setMemberCategory((u.memberCategory as MemberCategory) || 'MEMBER');
       setMemberBadgeType(u.memberBadgeType === 'BADGED' ? 'BADGED' : 'NON_BADGED');
+      setExpectedYearlyTitheUsd(
+        Number(u.expectedYearlyTitheUsd) > 0 ? String(u.expectedYearlyTitheUsd) : ''
+      );
       setFirstName(u.firstName || '');
       setSurname(u.surname || '');
       setIdNumber(u.idNumber || '');
@@ -156,6 +160,8 @@ export default function SuperadminUserEditPage() {
                 memberCategory,
                 councilIds,
                 memberBadgeType,
+                expectedYearlyTitheUsd:
+                  Number(expectedYearlyTitheUsd) > 0 ? Number(expectedYearlyTitheUsd) : 0,
                 firstName,
                 surname,
                 idNumber,
@@ -198,6 +204,7 @@ export default function SuperadminUserEditPage() {
           memberCategory,
           councilIds,
           memberBadgeType,
+          expectedYearlyTitheUsd: Number(expectedYearlyTitheUsd) > 0 ? Number(expectedYearlyTitheUsd) : 0,
           firstName,
           surname,
           idNumber,
@@ -499,6 +506,24 @@ export default function SuperadminUserEditPage() {
                   <option value="NON_BADGED">Non-badged</option>
                   <option value="BADGED">Badged</option>
                 </select>
+              </div>
+              <div className="md:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-neutral-600">
+                  Expected yearly tithe (USD)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={expectedYearlyTitheUsd}
+                  onChange={(e) => setExpectedYearlyTitheUsd(e.target.value)}
+                  placeholder="Leave blank to use church default"
+                  className={field}
+                />
+                <p className="mt-1 text-xs text-neutral-500">
+                  Optional override. Finance reports: Active when tithe ≥ 50% of expected (prorated to the
+                  period).
+                </p>
               </div>
               <div className="md:col-span-2">
                 <label className="mb-1 block text-xs font-medium text-neutral-600">Address line 1</label>

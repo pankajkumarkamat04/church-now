@@ -23,12 +23,17 @@ const BASE_FIELDS = [
   'latitude',
   'longitude',
   'isActive',
+  'expectedYearlyTitheUsd',
 ];
 
 function buildBasePayload(body) {
   const payload = {};
   for (const key of BASE_FIELDS) {
     if (body[key] !== undefined) payload[key] = body[key];
+  }
+  if (payload.expectedYearlyTitheUsd !== undefined) {
+    const n = Number(payload.expectedYearlyTitheUsd);
+    payload.expectedYearlyTitheUsd = Number.isFinite(n) && n > 0 ? n : 0;
   }
   return payload;
 }

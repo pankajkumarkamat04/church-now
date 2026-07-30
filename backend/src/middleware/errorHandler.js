@@ -39,6 +39,10 @@ function errorHandler(err, _req, res, _next) {
     return res.status(401).json({ message: 'Invalid or expired token' });
   }
 
+  if (err && err.statusCode && Number.isFinite(Number(err.statusCode))) {
+    return res.status(Number(err.statusCode)).json({ message: err.message || 'Request failed' });
+  }
+
   console.error(err);
   return res.status(500).json({ message: 'Internal server error' });
 }

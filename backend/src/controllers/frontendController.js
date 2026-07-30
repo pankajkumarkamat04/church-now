@@ -11,7 +11,7 @@ const {
   attachCouncilNamesToProfile,
   attachCouncilNamesToProfiles,
 } = require('../utils/memberProfile');
-const { resolveMemberIdForChurch, isMemberIdDuplicateKeyError } = require('../utils/memberId');
+const { resolveMemberIdForChurch, isMemberIdDuplicateKeyError, MEMBER_LIST_SORT } = require('../utils/memberId');
 const {
   validateChurchLeadershipPayload,
   populateLeadershipPaths,
@@ -25,6 +25,7 @@ const {
   applyMemberStatusChange,
   serializeStatusHistory,
   reasonLabel,
+  INACTIVE_REASONS,
 } = require('../utils/memberStatus');
 
 const CHURCH_POPULATE =
@@ -129,6 +130,9 @@ async function listMembers(req, res) {
     const currentChurchId = churchId(req);
     const councilId = req.query.councilId;
     const isActiveQuery = req.query.isActive;
+    const inactiveReasonRaw = String(req.query.inactiveReason || '')
+      .trim()
+      .toUpperCase();
     const badgeFilter = String(req.query.memberBadgeType || '')
       .trim()
       .toUpperCase();
@@ -153,7 +157,9 @@ async function listMembers(req, res) {
     if (councilId) {
       parts.push({ councilIds: councilId });
     }
-    if (isActiveQuery === 'true') {
+    if (inactiveReasonRaw && INACTIVE_REASONS.includes(inactiveReasonRaw)) {
+      parts.push({ isActive: false, inactiveReason: inactiveReasonRaw });
+    } else if (isActiveQuery === 'true') {
       parts.push({ isActive: true });
     } else if (isActiveQuery === 'false') {
       parts.push({ isActive: false });
@@ -181,7 +187,7 @@ async function listMembers(req, res) {
     const [total, members] = await Promise.all([
       User.countDocuments(filter),
       User.find(filter)
-        .sort({ role: 1, email: 1 })
+        .sort(MEMBER_LIST_SORT)
         .select('-password')
         .populate('church', CHURCH_POPULATE)
         .populate('conferences', 'conferenceId name description email phone isActive')
@@ -230,7 +236,7 @@ async function listAdminCouncilMembers(req, res) {
       role: { $in: ['MEMBER', 'ADMIN'] },
       councilIds: councilId,
     })
-      .sort({ fullName: 1, email: 1 })
+      .sort(MEMBER_LIST_SORT)
       .select('-password')
       .populate('church', 'name');
     return res.json({

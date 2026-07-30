@@ -1,5 +1,6 @@
 const AttendanceSession = require('../models/AttendanceSession');
 const User = require('../models/User');
+const { MEMBER_LIST_SORT } = require('../utils/memberId');
 
 function churchId(req) {
   return req.user?.church ? String(req.user.church) : '';
@@ -47,7 +48,7 @@ async function getDay(req, res) {
 
     const members = await User.find({ role: { $in: ['MEMBER', 'ADMIN'] }, church: cid })
       .select('_id fullName email memberId isActive role')
-      .sort({ role: 1, fullName: 1, email: 1 })
+      .sort(MEMBER_LIST_SORT)
       .lean();
     const session = await AttendanceSession.findOne({ church: cid, dateKey }).lean();
     const byMember = new Map((session?.entries || []).map((e) => [String(e.member), e]));
@@ -154,7 +155,7 @@ async function getDaySuperadmin(req, res) {
     if (!isIsoDateKey(dateKey)) return res.status(400).json({ message: 'dateKey must be YYYY-MM-DD' });
     const members = await User.find({ role: { $in: ['MEMBER', 'ADMIN'] }, church })
       .select('_id fullName email memberId isActive')
-      .sort({ fullName: 1, email: 1 })
+      .sort(MEMBER_LIST_SORT)
       .lean();
     const session = await AttendanceSession.findOne({ church, dateKey }).lean();
     const byMember = new Map((session?.entries || []).map((e) => [String(e.member), e]));

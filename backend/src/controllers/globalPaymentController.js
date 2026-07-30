@@ -8,6 +8,7 @@ const {
   executeWalletDeposit,
   executeCongregationPayment,
 } = require('../utils/churchPaymentFlow');
+const { MEMBER_LIST_SORT } = require('../utils/memberId');
 
 function churchId(req) {
   return resolveChurchId(req, { allowQuery: req.user?.role !== 'ADMIN' });
@@ -19,7 +20,7 @@ async function listMembers(req, res) {
   const search = String(req.query.search || '').trim().toLowerCase();
 
   let rows = await User.find(churchPeopleFilter(cid))
-    .sort({ fullName: 1, email: 1 })
+    .sort(MEMBER_LIST_SORT)
     .select('fullName email walletBalance memberId memberRoleDisplay memberCategory role')
     .lean();
 
