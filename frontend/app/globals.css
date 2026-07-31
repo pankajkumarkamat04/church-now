@@ -31,6 +31,7 @@ html {
   text-size-adjust: 100%;
   background-color: var(--app-bg);
   color: var(--app-text);
+  overflow-x: clip;
 }
 
 html.dark,
@@ -40,6 +41,9 @@ html.dark body {
 }
 
 body {
+  min-width: 0;
+  width: 100%;
+  overflow-x: clip;
   background-color: var(--app-bg);
   color: var(--app-text);
 }
@@ -375,16 +379,17 @@ video {
   max-width: 100%;
 }
 
-/* Full-width page block inside dashboard main (replaces per-page max-w-6xl) */
+/* Full-width page block inside dashboard main (replaces per-page max-w-6xl / max-w-7xl) */
 .dashboard-page {
   width: 100%;
   min-width: 0;
-  margin-left: auto;
-  margin-right: auto;
+  max-width: 100%;
 }
 
 .dashboard-page--narrow {
   max-width: 42rem;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .dashboard-page .page-header-row,

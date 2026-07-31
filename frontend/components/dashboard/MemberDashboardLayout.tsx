@@ -175,7 +175,7 @@ export function MemberDashboardLayout({ children }: { children: React.ReactNode 
         </aside>
       ) : null}
       <header className="relative z-30 border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-7xl min-w-0 items-center justify-between gap-2 px-4 py-3 sm:gap-3 sm:px-6 lg:px-8">
+        <div className="dashboard-safe-x flex w-full min-w-0 items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-5 lg:px-6 xl:px-8">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
@@ -207,7 +207,7 @@ export function MemberDashboardLayout({ children }: { children: React.ReactNode 
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto w-full min-w-0 max-w-[min(100%,96rem)] flex-1 px-4 py-5 sm:px-6 sm:py-8 lg:px-10">
+      <main className="dashboard-safe-x relative z-10 w-full min-w-0 flex-1 px-3 py-4 sm:px-5 sm:py-6 lg:px-6 xl:px-8">
         <div className="grid min-w-0 gap-6 lg:grid-cols-12">
           <aside className="hidden lg:col-span-3 lg:block">
             {sidebarContent}

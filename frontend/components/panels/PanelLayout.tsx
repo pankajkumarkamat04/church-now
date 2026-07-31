@@ -729,7 +729,7 @@ export function PanelLayout({
 
       <div className="flex min-h-screen w-full min-w-0 flex-col lg:pl-72">
         <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white/90 backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-950/90">
-          <div className="flex min-w-0 items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-6 xl:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
@@ -754,8 +754,8 @@ export function PanelLayout({
           </div>
         </header>
 
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="dashboard-content dashboard-safe-x mx-auto flex w-full min-w-0 max-w-[min(100%,96rem)] flex-1 flex-col justify-start px-4 py-5 sm:px-6 sm:py-8 lg:px-10">
+        <main className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-y-auto">
+          <div className="dashboard-content dashboard-safe-x flex w-full min-w-0 flex-1 flex-col justify-start px-3 py-4 sm:px-5 sm:py-6 lg:px-6 xl:px-8">
             {children}
           </div>
         </main>

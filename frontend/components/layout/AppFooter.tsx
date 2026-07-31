@@ -24,7 +24,7 @@ export function AppFooter({ className = '' }: { className?: string }) {
     <footer
       className={`border-t border-neutral-200 bg-white text-neutral-700 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300 ${className}`}
     >
-      <div className="mx-auto w-full min-w-0 max-w-7xl px-4 py-5 text-center text-xs sm:px-6 lg:px-8">
+      <div className="dashboard-safe-x w-full min-w-0 px-3 py-5 text-center text-xs sm:px-5 lg:px-6 xl:px-8">
         <p>{copyrightLine}</p>
         <p className="mt-1 text-neutral-600 dark:text-neutral-400">
           {FOOTER_TAGLINE}{' '}

@@ -40,7 +40,7 @@ export function ChurchContentHub({
   const base = manageBasePath.replace(/\/$/, '');
 
   return (
-    <div className="w-full min-w-0 max-w-6xl">
+    <div className="dashboard-page w-full min-w-0">
       <div className="mb-6">
         <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">{moduleLabel}</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-900 sm:text-3xl">

@@ -663,7 +663,7 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
   }
 
   return (
-    <div className="w-full min-w-0 max-w-7xl">
+    <div className="dashboard-page w-full min-w-0">
       <FinanceSectionNav variant={variant} />
       <div className="mb-6">
         <p className={`text-xs font-semibold uppercase tracking-wide ${labelClass}`}>Unified finance</p>
@@ -940,42 +940,42 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
             <div
               className={
                 variant === 'admin'
-                  ? 'mb-8 table-scroll overflow-x-auto rounded-xl border-2 border-sky-800 bg-white shadow-lg'
-                  : 'mb-8 table-scroll overflow-x-auto rounded-xl border-2 border-neutral-800 bg-white shadow-lg'
+                  ? 'mb-8 table-scroll overflow-x-auto rounded-xl border-2 border-sky-800 bg-white shadow-lg dark:border-sky-700 dark:bg-neutral-900 dark:shadow-black/30'
+                  : 'mb-8 table-scroll overflow-x-auto rounded-xl border-2 border-neutral-800 bg-white shadow-lg dark:border-neutral-600 dark:bg-neutral-900 dark:shadow-black/30'
               }
             >
               <div
                 className={
                   variant === 'admin'
-                    ? 'border-b border-sky-200 bg-sky-50 px-4 py-3'
-                    : 'border-b border-neutral-200 bg-neutral-100 px-4 py-3'
+                    ? 'border-b border-sky-200 bg-sky-50 px-4 py-3 dark:border-sky-900 dark:bg-sky-950/50'
+                    : 'border-b border-neutral-200 bg-neutral-100 px-4 py-3 dark:border-neutral-700 dark:bg-neutral-800'
                 }
               >
-                <h2 className="text-base font-bold text-neutral-900">Income by payer (USD)</h2>
-                <p className="mt-1 text-xs font-medium text-neutral-600">
+                <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Income by payer (USD)</h2>
+                <p className="mt-1 text-xs font-medium text-neutral-600 dark:text-neutral-400">
                   {exportPeriodText(summary)} · {activityFilterLabel}
                 </p>
-                <p className="mt-1 text-xs text-neutral-500">
-                  Status uses tithe only: <strong>Active</strong> when tithe paid is at least 50% of expected
-                  yearly tithe (prorated to this period). Set expected amounts on the church (default) or member
-                  profile.
+                <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                  Status uses tithe only: <strong className="text-neutral-700 dark:text-neutral-200">Active</strong> when
+                  tithe paid is at least 50% of expected yearly tithe (prorated to this period). Set expected amounts on
+                  the church (default) or member profile.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
-                  <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-semibold text-emerald-800">
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                     Active {activityCounts.active} · ${formatUsdAnalysis(activityCounts.activeIncome)}
                   </span>
-                  <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
                     Inactive {activityCounts.inactive} · ${formatUsdAnalysis(activityCounts.inactiveIncome)}
                   </span>
                   {activityCounts.unknown > 0 ? (
-                    <span className="rounded-full bg-neutral-100 px-2.5 py-1 font-medium text-neutral-600">
+                    <span className="rounded-full bg-neutral-100 px-2.5 py-1 font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                       No expected set {activityCounts.unknown}
                     </span>
                   ) : null}
                 </div>
               </div>
               {displayIncomeMatrix.rows.length === 0 ? (
-                <p className="px-4 py-8 text-center text-sm text-neutral-500">
+                <p className="px-4 py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
                   {activityFilter === 'ALL'
                     ? (summary?.memberRoster?.length
                         ? <>Enable <strong>Payment</strong> above to list members, or widen dates.</>
@@ -983,83 +983,111 @@ export function FinanceReportsClient({ variant, churches = [] }: Props) {
                     : `No ${activityFilter === 'ACTIVE' ? 'active' : 'inactive'} members in this range.`}
                 </p>
               ) : (
-                <table className="w-full min-w-[1100px] border-collapse text-left text-xs sm:text-sm">
+                <table className="w-full min-w-[1100px] border-collapse text-left text-xs text-neutral-800 sm:text-sm dark:text-neutral-200">
                   <thead>
-                    <tr className="border-b border-neutral-300 bg-white">
-                      <th className="sticky left-0 z-10 border-r border-neutral-200 bg-white px-3 py-2 font-semibold text-neutral-900">
+                    <tr className="border-b border-neutral-300 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800">
+                      <th className="sticky left-0 z-10 border-r border-neutral-200 bg-neutral-50 px-3 py-2 font-semibold text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
                         Payer / member
                       </th>
                       {showChurchCol ? (
-                        <th className="min-w-[140px] border-r border-neutral-200 px-2 py-2 font-semibold text-neutral-900">
+                        <th className="min-w-[140px] border-r border-neutral-200 px-2 py-2 font-semibold text-neutral-900 dark:border-neutral-700 dark:text-neutral-100">
                           Church
                         </th>
                       ) : null}
                       {paymentColumnCodes.map((opt) => (
                         <th
                           key={opt}
-                          className="max-w-[96px] px-1 py-2 text-center text-[11px] font-bold leading-tight text-neutral-800"
+                          className="max-w-[96px] px-1 py-2 text-center text-[11px] font-bold leading-tight text-neutral-800 dark:text-neutral-200"
                         >
                           <span className="block">{labelForPaymentType(opt, paymentTypeLabels)}</span>
-                          <span className="block font-normal uppercase tracking-tight text-neutral-500">{opt}</span>
+                          <span className="block font-normal uppercase tracking-tight text-neutral-500 dark:text-neutral-400">
+                            {opt}
+                          </span>
                         </th>
                       ))}
-                      <th className="whitespace-nowrap border-l border-neutral-200 px-3 py-2 text-right font-bold uppercase text-neutral-900">
+                      <th className="whitespace-nowrap border-l border-neutral-200 px-3 py-2 text-right font-bold uppercase text-neutral-900 dark:border-neutral-700 dark:text-neutral-100">
                         Total USD
                       </th>
-                      <th className="whitespace-nowrap border-l border-neutral-200 px-3 py-2 text-center font-bold uppercase text-neutral-900">
+                      <th className="whitespace-nowrap border-l border-neutral-200 px-3 py-2 text-center font-bold uppercase text-neutral-900 dark:border-neutral-700 dark:text-neutral-100">
                         Status
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {displayIncomeMatrix.rows.map((row) => (
-                      <tr
-                        key={`${row.churchName ?? ''}:${row.partyUserId || row.party}`}
-                        className="border-b border-neutral-100 odd:bg-white even:bg-neutral-50/80"
-                      >
-                        <td className="sticky left-0 z-10 max-w-[220px] border-r border-neutral-100 bg-[inherit] px-3 py-1.5 font-medium text-neutral-900">
-                          {row.memberId ? (
-                            <span className="block">
-                              <span className="font-mono text-[11px] text-neutral-500">{row.memberId}</span>
-                              <span className="mt-0.5 block">{row.party}</span>
-                            </span>
-                          ) : (
-                            row.party
-                          )}
-                        </td>
-                        {showChurchCol ? (
-                          <td className="max-w-[140px] border-r border-neutral-100 px-2 py-1.5 text-neutral-700">
-                            {row.churchName || '—'}
+                    {displayIncomeMatrix.rows.map((row, idx) => {
+                      const statusAccent =
+                        row.activityStatus === 'ACTIVE'
+                          ? 'border-l-4 border-l-emerald-500'
+                          : row.activityStatus === 'INACTIVE'
+                            ? 'border-l-4 border-l-amber-500'
+                            : 'border-l-4 border-l-neutral-300 dark:border-l-neutral-600';
+                      const zebra =
+                        idx % 2 === 0
+                          ? 'bg-white dark:bg-neutral-900'
+                          : 'bg-neutral-50 dark:bg-neutral-800/80';
+                      const stickyBg =
+                        idx % 2 === 0
+                          ? 'bg-white dark:bg-neutral-900'
+                          : 'bg-neutral-50 dark:bg-neutral-800';
+                      return (
+                        <tr
+                          key={`${row.churchName ?? ''}:${row.partyUserId || row.party}`}
+                          className={`border-b border-neutral-100 dark:border-neutral-800 ${zebra} ${statusAccent}`}
+                        >
+                          <td
+                            className={`sticky left-0 z-10 max-w-[220px] border-r border-neutral-100 px-3 py-1.5 font-medium text-neutral-900 dark:border-neutral-800 dark:text-neutral-100 ${stickyBg}`}
+                          >
+                            {row.memberId ? (
+                              <span className="block">
+                                <span className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
+                                  {row.memberId}
+                                </span>
+                                <span className="mt-0.5 block">{row.party}</span>
+                              </span>
+                            ) : (
+                              row.party
+                            )}
                           </td>
-                        ) : null}
-                        {paymentColumnCodes.map((opt) => {
-                          const v = row.totals[opt] || 0;
-                          return (
-                            <td key={opt} className="whitespace-nowrap px-1 py-1.5 text-right tabular-nums text-neutral-800">
-                              {formatUsdAnalysis(v)}
+                          {showChurchCol ? (
+                            <td className="max-w-[140px] border-r border-neutral-100 px-2 py-1.5 text-neutral-700 dark:border-neutral-800 dark:text-neutral-300">
+                              {row.churchName || '—'}
                             </td>
-                          );
-                        })}
-                        <td className="whitespace-nowrap border-l border-neutral-200 px-3 py-1.5 text-right font-semibold tabular-nums text-neutral-900">
-                          {formatUsdAnalysis(row.rowTotal)}
-                        </td>
-                        <td className="whitespace-nowrap border-l border-neutral-200 px-3 py-1.5 text-center">
-                          {row.activityStatus === 'ACTIVE' ? (
-                            <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                              Active
-                            </span>
-                          ) : row.activityStatus === 'INACTIVE' ? (
-                            <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                              Inactive
-                            </span>
-                          ) : (
-                            <span className="text-xs text-neutral-400" title="Set expected yearly tithe on church or member">
-                              {titheActivityLabel(row.activityStatus)}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                          ) : null}
+                          {paymentColumnCodes.map((opt) => {
+                            const v = row.totals[opt] || 0;
+                            return (
+                              <td
+                                key={opt}
+                                className="whitespace-nowrap px-1 py-1.5 text-right tabular-nums text-neutral-800 dark:text-neutral-200"
+                              >
+                                {formatUsdAnalysis(v)}
+                              </td>
+                            );
+                          })}
+                          <td className="whitespace-nowrap border-l border-neutral-200 px-3 py-1.5 text-right font-semibold tabular-nums text-neutral-900 dark:border-neutral-700 dark:text-neutral-100">
+                            {formatUsdAnalysis(row.rowTotal)}
+                          </td>
+                          <td className="whitespace-nowrap border-l border-neutral-200 px-3 py-1.5 text-center dark:border-neutral-700">
+                            {row.activityStatus === 'ACTIVE' ? (
+                              <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                Active
+                              </span>
+                            ) : row.activityStatus === 'INACTIVE' ? (
+                              <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
+                                Inactive
+                              </span>
+                            ) : (
+                              <span
+                                className="text-xs text-neutral-400 dark:text-neutral-500"
+                                title="Set expected yearly tithe on church or member"
+                              >
+                                {titheActivityLabel(row.activityStatus)}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                   <tfoot>
                     <tr
