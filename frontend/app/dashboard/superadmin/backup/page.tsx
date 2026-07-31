@@ -205,7 +205,8 @@ export default function SuperadminBackupPage() {
       <p className="mt-1 max-w-2xl text-sm text-neutral-600">
         Full system database backup using our own NDJSON format (<code className="text-xs">.ucczbak</code>).
         No mongodump or extra Mongo tools — data is read and written through the app. Restore replaces
-        collection data and automatically creates a safety backup first.
+        collection data and automatically creates a safety backup first. After a restore, sign out and
+        sign back in if you see an auth error (your session may belong to a user id from before the restore).
       </p>
 
       {err ? (

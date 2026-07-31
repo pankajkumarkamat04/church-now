@@ -4,8 +4,10 @@ const fsp = require('fs/promises');
 const multer = require('multer');
 const backupService = require('../services/backupService');
 
+const TEMP_DIR = path.join(__dirname, '..', '..', 'uploads', 'backup-temp');
+
 const upload = multer({
-  dest: path.join(process.cwd(), 'uploads', 'backup-temp'),
+  dest: TEMP_DIR,
   limits: { fileSize: 512 * 1024 * 1024 }, // 512 MB
   fileFilter: (_req, file, cb) => {
     const name = String(file.originalname || '').toLowerCase();
@@ -18,7 +20,7 @@ const upload = multer({
 
 async function ensureTempDir(_req, _res, next) {
   try {
-    await fsp.mkdir(path.join(process.cwd(), 'uploads', 'backup-temp'), { recursive: true });
+    await fsp.mkdir(TEMP_DIR, { recursive: true });
     next();
   } catch (err) {
     next(err);

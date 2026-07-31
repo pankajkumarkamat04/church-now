@@ -8,6 +8,7 @@
     "dev": "node --watch src/server.js",
     "reset:system": "node src/scripts/resetSystem.js",
     "reset:system:confirm": "node src/scripts/resetSystem.js --confirm",
+    "recover:backup": "node src/scripts/recoverFromBackup.js",
     "rewrite:member-ids": "node src/scripts/rewriteMemberIds.js",
     "rewrite:member-ids:confirm": "node src/scripts/rewriteMemberIds.js --confirm"
   },

@@ -11,8 +11,15 @@ async function authenticate(req, res, next) {
     const token = header.slice(7);
     const decoded = verifyToken(token);
     const user = await User.findById(decoded.sub);
+    if (!user) {
+      return res.status(401).json({
+        message:
+          'Invalid or inactive user. If you just restored a backup, sign out and sign in again with an account from that backup.',
+      });
+    }
     await syncMemberActiveStatusByPayments(user);
-    if (!user || !user.isActive) {
+    // System SUPERADMIN must always reach Backup & Restore (even if marked inactive).
+    if (!user.isActive && user.role !== 'SUPERADMIN') {
       return res.status(401).json({ message: 'Invalid or inactive user' });
     }
     req.user = user;

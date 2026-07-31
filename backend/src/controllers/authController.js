@@ -185,10 +185,14 @@ async function login(req, res) {
       });
     }
     await syncMemberActiveStatusByPayments(user);
-    if (!user.isActive) {
+    if (!user.isActive && user.role !== 'SUPERADMIN') {
       return res
         .status(403)
         .json({ message: 'Your account is inactive because no tithe or subscription payment was made in the last 3 months' });
+    }
+    if (user.role === 'SUPERADMIN' && !user.isActive) {
+      user.isActive = true;
+      await user.save();
     }
     const token = signToken({
       sub: user._id.toString(),

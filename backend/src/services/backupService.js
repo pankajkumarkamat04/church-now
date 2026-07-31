@@ -8,12 +8,24 @@ const fsp = require('fs/promises');
 const path = require('path');
 const readline = require('readline');
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
 const { getBackupTargets, getModelByKey } = require('../utils/backupRegistry');
 
 const FORMAT = 'uccz-backup';
 const VERSION = 1;
-const BACKUPS_DIR = path.join(process.cwd(), 'backups');
+/** Always under backend/backups — independent of process.cwd(). */
+const BACKUPS_DIR = path.join(__dirname, '..', '..', 'backups');
 const BATCH_SIZE = 250;
+/** Used when restoring older backups that omitted password hashes. */
+const FALLBACK_PASSWORD = process.env.RESTORE_DEFAULT_PASSWORD || 'RestoreTemp1!';
+let fallbackPasswordHashPromise = null;
+
+function getFallbackPasswordHash() {
+  if (!fallbackPasswordHashPromise) {
+    fallbackPasswordHashPromise = bcrypt.hash(FALLBACK_PASSWORD, 12);
+  }
+  return fallbackPasswordHashPromise;
+}
 
 function backupsDir() {
   return BACKUPS_DIR;
@@ -85,8 +97,15 @@ function stampId() {
 }
 
 function backupFilePath(id) {
-  const safe = String(id || '').replace(/[^a-zA-Z0-9._-]/g, '');
-  if (!safe || safe !== id) {
+  const raw = String(id || '').trim();
+  // Only allow safe path segments (no traversal).
+  if (!raw || raw.includes('..') || raw.includes('/') || raw.includes('\\') || raw.includes('\0')) {
+    const err = new Error('Invalid backup id');
+    err.statusCode = 400;
+    throw err;
+  }
+  const safe = raw.replace(/[^a-zA-Z0-9._-]/g, '');
+  if (!safe || safe !== raw) {
     const err = new Error('Invalid backup id');
     err.statusCode = 400;
     throw err;
@@ -128,7 +147,10 @@ async function createBackup({ label } = {}) {
 
         for (const { key, model } of targets) {
           let count = 0;
-          const cursor = model.find({}).lean().cursor({ batchSize: BATCH_SIZE });
+          // User.password is select:false — must include it or restore cannot recreate accounts.
+          let query = model.find({});
+          if (key === 'User') query = query.select('+password');
+          const cursor = query.lean().cursor({ batchSize: BATCH_SIZE });
           for await (const doc of cursor) {
             writeLine({ type: 'doc', c: key, d: serializeValue(doc) });
             count += 1;
@@ -163,26 +185,29 @@ async function listBackups() {
   const rows = [];
   for (const name of names) {
     if (!name.endsWith('.ucczbak')) continue;
+    // Filename is the source of truth for id (manifest may still have an older id after upload).
     const id = name.replace(/\.ucczbak$/, '');
     const filePath = path.join(BACKUPS_DIR, name);
     const stat = await fsp.stat(filePath);
-    let meta = { id, label: null, createdAt: stat.mtime.toISOString(), counts: null };
+    let label = null;
+    let createdAt = stat.mtime.toISOString();
+    let sourceId = null;
     try {
       const first = await readFirstManifest(filePath);
       if (first) {
-        meta = {
-          id: first.id || id,
-          label: first.label || null,
-          createdAt: first.createdAt || meta.createdAt,
-          counts: null,
-        };
+        label = first.label || null;
+        createdAt = first.createdAt || createdAt;
+        sourceId = first.id || null;
       }
     } catch {
       // ignore unreadable files
     }
     rows.push({
-      ...meta,
+      id,
+      sourceId,
       filename: name,
+      label,
+      createdAt,
       sizeBytes: stat.size,
     });
   }
@@ -262,6 +287,7 @@ async function insertBatch(model, docs) {
  * Restore from an on-disk .ucczbak path.
  * Replaces data in collections present in the backup (deleteMany then insert).
  * Streams the file so documents are not all held in memory at once.
+ * Snapshots SUPERADMIN accounts first so a failed/partial restore cannot lock you out.
  */
 async function restoreFromFile(filePath, { safetyBackup = true } = {}) {
   let safety = null;
@@ -281,8 +307,13 @@ async function restoreFromFile(filePath, { safetyBackup = true } = {}) {
     throw err;
   }
 
+  const User = getModelByKey('User');
+  const superadminSnapshot = await User.find({ role: 'SUPERADMIN' }).select('+password').lean();
+
   const keys = Array.isArray(manifest.collections) ? manifest.collections : [];
-  for (const key of keys) {
+  // Wipe non-user collections first; wipe users last so a crash mid-wipe is less likely to lock out.
+  const wipeOrder = [...keys.filter((k) => k !== 'User'), ...(keys.includes('User') ? ['User'] : [])];
+  for (const key of wipeOrder) {
     try {
       const model = getModelByKey(key);
       await model.deleteMany({});
@@ -306,6 +337,14 @@ async function restoreFromFile(filePath, { safetyBackup = true } = {}) {
       return;
     }
     const chunk = buf.splice(0, buf.length);
+    if (key === 'User') {
+      const fallbackHash = await getFallbackPasswordHash();
+      for (const doc of chunk) {
+        if (!doc) continue;
+        if (doc.role === 'SUPERADMIN') doc.isActive = true;
+        if (!doc.password) doc.password = fallbackHash;
+      }
+    }
     await insertBatch(model, chunk);
     restored[key] = (restored[key] || 0) + chunk.length;
   };
@@ -313,36 +352,60 @@ async function restoreFromFile(filePath, { safetyBackup = true } = {}) {
   const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
 
-  for await (const line of rl) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    let row;
-    try {
-      row = JSON.parse(trimmed);
-    } catch {
-      const err = new Error('Backup file is corrupt (invalid JSON line)');
-      err.statusCode = 400;
-      throw err;
-    }
-
-    if (row.type === 'doc') {
-      const key = String(row.c || '');
-      if (!key) continue;
-      if (!buffers.has(key)) buffers.set(key, []);
-      buffers.get(key).push(reviveValue(row.d));
-      if (buffers.get(key).length >= BATCH_SIZE) {
-        await flush(key);
+  try {
+    for await (const line of rl) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let row;
+      try {
+        row = JSON.parse(trimmed);
+      } catch {
+        const err = new Error('Backup file is corrupt (invalid JSON line)');
+        err.statusCode = 400;
+        throw err;
       }
-      continue;
+
+      if (row.type === 'doc') {
+        const key = String(row.c || '');
+        if (!key) continue;
+        if (!buffers.has(key)) buffers.set(key, []);
+        buffers.get(key).push(reviveValue(row.d));
+        if (buffers.get(key).length >= BATCH_SIZE) {
+          await flush(key);
+        }
+        continue;
+      }
+
+      if (row.type === 'end') {
+        endCounts = row.counts || null;
+      }
     }
 
-    if (row.type === 'end') {
-      endCounts = row.counts || null;
+    for (const key of buffers.keys()) {
+      await flush(key);
     }
+  } catch (err) {
+    // If restore failed after wiping users, put SUPERADMINs back so the system stays reachable.
+    const remaining = await User.countDocuments({ role: 'SUPERADMIN' });
+    if (remaining === 0 && superadminSnapshot.length > 0) {
+      await insertBatch(
+        User,
+        superadminSnapshot.map((u) => {
+          const copy = { ...u, isActive: true };
+          return copy;
+        })
+      );
+    }
+    throw err;
   }
 
-  for (const key of buffers.keys()) {
-    await flush(key);
+  const superadminCount = await User.countDocuments({ role: 'SUPERADMIN' });
+  if (superadminCount === 0 && superadminSnapshot.length > 0) {
+    await insertBatch(
+      User,
+      superadminSnapshot.map((u) => ({ ...u, isActive: true }))
+    );
+    restored.User = (restored.User || 0) + superadminSnapshot.length;
   }
 
   return {
