@@ -68,6 +68,9 @@ type Props = {
   onSaved: () => void | Promise<void>;
   /** When false, only render the form (for embedding in a page section). */
   showHeader?: boolean;
+  /** Admin saves via /api/admin/church; superadmin via main/sub church endpoints. */
+  saveMode?: 'superadmin' | 'admin';
+  accent?: 'violet' | 'sky';
 };
 
 export function ChurchLeadershipEditor({
@@ -78,8 +81,20 @@ export function ChurchLeadershipEditor({
   row,
   onSaved,
   showHeader = true,
+  saveMode = 'superadmin',
+  accent = 'violet',
 }: Props) {
   const isMainChurch = churchType === 'MAIN';
+  const primaryBtn =
+    accent === 'sky'
+      ? 'inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-60'
+      : 'inline-flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-60';
+  const addBtn =
+    accent === 'sky'
+      ? 'inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500'
+      : 'inline-flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-500';
+  const headerTint = accent === 'sky' ? 'text-sky-700' : 'text-violet-700';
+  const spinnerTint = accent === 'sky' ? 'text-sky-600' : 'text-violet-600';
   const [memberLabels, setMemberLabels] = useState<Record<string, string>>({});
   const [singleRoles, setSingleRoles] = useState<Record<(typeof LOCAL_SINGLE_KEYS)[number], string>>({
     churchPresident: '',
@@ -184,7 +199,11 @@ export function ChurchLeadershipEditor({
         committeeMembers: committeeIds,
       };
       const endpoint =
-        churchType === 'SUB' ? `/api/superadmin/sub-churches/${churchId}` : `/api/superadmin/main-churches/${churchId}`;
+        saveMode === 'admin'
+          ? '/api/admin/church'
+          : churchType === 'SUB'
+            ? `/api/superadmin/sub-churches/${churchId}`
+            : `/api/superadmin/main-churches/${churchId}`;
       await apiFetch(endpoint, {
         method: 'PUT',
         token,
@@ -207,7 +226,7 @@ export function ChurchLeadershipEditor({
   if (!row) {
     return (
       <div className="flex justify-center py-10">
-        <Loader2 className="size-7 animate-spin text-violet-600" />
+        <Loader2 className={`size-7 animate-spin ${spinnerTint}`} />
       </div>
     );
   }
@@ -216,7 +235,7 @@ export function ChurchLeadershipEditor({
     <>
       {showHeader ? (
         <div className="mb-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Church leadership</p>
+          <p className={`text-xs font-semibold uppercase tracking-wide ${headerTint}`}>Church leadership</p>
           <h2 className="text-lg font-semibold text-neutral-900">{churchName}</h2>
           <p className="mt-1 text-sm text-neutral-600">
             {isMainChurch
@@ -287,7 +306,7 @@ export function ChurchLeadershipEditor({
             <button
               type="button"
               onClick={() => setPicker({ kind: 'committee' })}
-              className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-500"
+              className={addBtn}
             >
               <UserPlus className="size-3.5" />
               Add member
@@ -328,7 +347,7 @@ export function ChurchLeadershipEditor({
           type="button"
           disabled={busy}
           onClick={() => void onSave()}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-60"
+          className={primaryBtn}
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Users className="size-4" />}
           Save leadership
@@ -354,6 +373,7 @@ export function ChurchLeadershipEditor({
           fixedChurchName={isMainChurch ? undefined : churchName}
           pool={pickerPool}
           selectedId={picker.kind === 'role' ? singleRoles[picker.key] : undefined}
+          useAdminMembers={saveMode === 'admin' && !isMainChurch}
         />
       ) : null}
     </>

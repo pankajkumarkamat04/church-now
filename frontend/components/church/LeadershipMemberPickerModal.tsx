@@ -79,6 +79,8 @@ type Props = {
   fixedChurchName?: string;
   pool: LeadershipPickerPool;
   selectedId?: string;
+  /** Use church-admin members list (for SUB church admin edits). */
+  useAdminMembers?: boolean;
 };
 
 export function LeadershipMemberPickerModal({
@@ -93,6 +95,7 @@ export function LeadershipMemberPickerModal({
   fixedChurchName,
   pool,
   selectedId,
+  useAdminMembers = false,
 }: Props) {
   const [conferences, setConferences] = useState<ConferenceOption[]>([]);
   const [churches, setChurches] = useState<ChurchOption[]>([]);
@@ -118,19 +121,32 @@ export function LeadershipMemberPickerModal({
     setLoadingMembers(true);
     setErr(null);
     try {
-      const rows = await fetchScopedMembers(token, {
-        churchId: fixedChurchId,
-        isActive: true,
-        memberCategory: pool === 'pastors' ? 'PASTOR' : 'LAY',
-      });
-      setAllMembers(rows.map(mapUserToLeadershipOption).filter((m) => m.id));
+      if (useAdminMembers) {
+        const raw = await apiFetch<AuthUser[] | Paginated<AuthUser>>(
+          `/api/admin/members?limit=500&isActive=true`,
+          { token }
+        );
+        const rows = unwrapPaginatedArray(raw).filter((u) => {
+          const cat = String(u.memberCategory || '').toUpperCase();
+          if (pool === 'pastors') return cat === 'PASTOR';
+          return cat !== 'PASTOR';
+        });
+        setAllMembers(rows.map(mapUserToLeadershipOption).filter((m) => m.id));
+      } else {
+        const rows = await fetchScopedMembers(token, {
+          churchId: fixedChurchId,
+          isActive: true,
+          memberCategory: pool === 'pastors' ? 'PASTOR' : 'LAY',
+        });
+        setAllMembers(rows.map(mapUserToLeadershipOption).filter((m) => m.id));
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to load members');
       setAllMembers([]);
     } finally {
       setLoadingMembers(false);
     }
-  }, [token, open, isMain, fixedChurchId, pool]);
+  }, [token, open, isMain, fixedChurchId, pool, useAdminMembers]);
 
   const loadScopedMainMembers = useCallback(async () => {
     if (!token || !open || !isMain) return;

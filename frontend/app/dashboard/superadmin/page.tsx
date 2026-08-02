@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { canAccessSuperadminPanel } from '@/lib/superadminPanel';
 import { useSuperadminData } from './useSuperadminData';
 
 export default function SuperadminOverviewPage() {
@@ -21,12 +22,12 @@ export default function SuperadminOverviewPage() {
   const { churches, councils, users, err } = useSuperadminData();
 
   useEffect(() => {
-    if (!loading && (!user || user.role !== 'SUPERADMIN')) {
+    if (!loading && (!user || !canAccessSuperadminPanel(user))) {
       router.replace('/login');
     }
   }, [loading, user, router]);
 
-  if (!user || user.role !== 'SUPERADMIN') {
+  if (!user || !canAccessSuperadminPanel(user)) {
     return null;
   }
 

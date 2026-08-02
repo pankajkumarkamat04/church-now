@@ -1,3 +1,5 @@
+const { canUserAccessSuperadminPanel } = require('../utils/superadminPanelAccess');
+
 const SUPERADMIN_PANEL_ROLES = ['SUPERADMIN', 'CHURCH_ADMIN'];
 
 function requireRoles(...allowed) {
@@ -12,9 +14,27 @@ function requireRoles(...allowed) {
   };
 }
 
-/** Denomination control panel (superadmin + Church Admin pastor). */
+/**
+ * Denomination control panel:
+ * - SUPERADMIN / CHURCH_ADMIN
+ * - ADMIN who administers the Main Church (leadership / home church)
+ */
 function requireSuperadminPanel() {
-  return requireRoles(...SUPERADMIN_PANEL_ROLES);
+  return async (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    try {
+      const ok = await canUserAccessSuperadminPanel(req.user);
+      if (!ok) {
+        return res.status(403).json({ message: 'Insufficient permissions' });
+      }
+      return next();
+    } catch (err) {
+      console.error(err);
+      return res.status(500).json({ message: 'Failed to verify panel access' });
+    }
+  };
 }
 
 /** System superadmin only (e.g. create superadmin accounts). */

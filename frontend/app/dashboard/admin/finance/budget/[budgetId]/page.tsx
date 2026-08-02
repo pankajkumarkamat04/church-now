@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   activateBudget,
   approveBudget,
+  budgetDisplayTotals,
   fetchBudgetById,
   formatUsd,
   refreshBudgetActuals,
@@ -166,12 +167,43 @@ export default function AdminBudgetDetailPage() {
 
       {budget ? (
         <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border bg-white p-4"><p className="text-xs text-neutral-500">Net budget</p><p className="text-xl font-semibold">{formatUsd(budget.netBudget)}</p></div>
-            <div className="rounded-xl border bg-white p-4"><p className="text-xs text-neutral-500">Net actual</p><p className="text-xl font-semibold">{formatUsd(budget.netActual)}</p></div>
-            <div className="rounded-xl border bg-white p-4"><p className="text-xs text-neutral-500">Income actual</p><p className="text-xl font-semibold text-emerald-800">{formatUsd(budget.totalActualIncome)}</p></div>
-            <div className="rounded-xl border bg-white p-4"><p className="text-xs text-neutral-500">Expense actual</p><p className="text-xl font-semibold text-red-800">{formatUsd(budget.totalActualExpense)}</p></div>
+          {(() => {
+            const totals = budgetDisplayTotals(budget);
+            return (
+          <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="rounded-xl border bg-white p-4">
+              <p className="text-xs text-neutral-500">Income budget</p>
+              <p className="text-xl font-semibold">{formatUsd(totals.incomeBudget)}</p>
+            </div>
+            <div className="rounded-xl border bg-white p-4">
+              <p className="text-xs text-neutral-500">Expense budget</p>
+              <p className="text-xl font-semibold">{formatUsd(totals.expenseBudget)}</p>
+            </div>
+            <div className="rounded-xl border bg-white p-4">
+              <p className="text-xs text-neutral-500">Net budget</p>
+              <p className="text-xl font-semibold">{formatUsd(totals.netBudget)}</p>
+            </div>
+            <div className="rounded-xl border bg-white p-4">
+              <p className="text-xs text-neutral-500">Income actual</p>
+              <p className="text-xl font-semibold text-emerald-800">{formatUsd(totals.incomeActual)}</p>
+            </div>
+            <div className="rounded-xl border bg-white p-4">
+              <p className="text-xs text-neutral-500">Expense actual</p>
+              <p className="text-xl font-semibold text-red-800">{formatUsd(totals.expenseActual)}</p>
+            </div>
+            <div className="rounded-xl border bg-white p-4">
+              <p className="text-xs text-neutral-500">Net actual</p>
+              <p
+                className={`text-xl font-semibold ${
+                  totals.netActual >= 0 ? 'text-emerald-800' : 'text-red-800'
+                }`}
+              >
+                {formatUsd(totals.netActual)}
+              </p>
+            </div>
           </div>
+            );
+          })()}
 
           <div className="mb-6 grid gap-6 lg:grid-cols-2">
             <section className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">

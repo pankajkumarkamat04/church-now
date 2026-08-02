@@ -239,12 +239,6 @@ export default function SuperadminUserViewPage() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-neutral-500">Membership type</dt>
-              <dd className="mt-0.5 text-sm text-neutral-900">
-                {profile.membershipTypeLabel || profile.membershipType || '—'}
-              </dd>
-            </div>
-            <div>
               <dt className="text-xs font-medium text-neutral-500">Membership status</dt>
               <dd className="mt-0.5 text-sm text-neutral-900">
                 {profile.membershipStatusLabel || profile.membershipStatus || '—'}

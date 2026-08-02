@@ -111,6 +111,34 @@ async function getBudgets(req, res) {
     .populate('createdBy', 'fullName email')
     .populate('approvedBy', 'fullName email')
     .sort({ year: -1, createdAt: -1 });
+
+  // Ensure stored rollups match category lines (fixes stale netBudget / totals on older rows).
+  for (const budget of budgets) {
+    const incomeBudget = (budget.incomeCategories || []).reduce((s, c) => s + Number(c.budgetedAmount || 0), 0);
+    const expenseBudget = (budget.expenseCategories || []).reduce((s, c) => s + Number(c.budgetedAmount || 0), 0);
+    const incomeActual = (budget.incomeCategories || []).reduce((s, c) => s + Number(c.actualAmount || 0), 0);
+    const expenseActual = (budget.expenseCategories || []).reduce((s, c) => s + Number(c.actualAmount || 0), 0);
+    const netBudget = incomeBudget - expenseBudget;
+    const netActual = incomeActual - expenseActual;
+    const needsFix =
+      Number(budget.totalIncomeBudget || 0) !== incomeBudget ||
+      Number(budget.totalExpenseBudget || 0) !== expenseBudget ||
+      Number(budget.totalActualIncome || 0) !== incomeActual ||
+      Number(budget.totalActualExpense || 0) !== expenseActual ||
+      Number(budget.netBudget || 0) !== netBudget ||
+      Number(budget.netActual || 0) !== netActual;
+    if (needsFix) {
+      budget.totalIncomeBudget = incomeBudget;
+      budget.totalExpenseBudget = expenseBudget;
+      budget.totalActualIncome = incomeActual;
+      budget.totalActualExpense = expenseActual;
+      budget.netBudget = netBudget;
+      budget.netActual = netActual;
+      // eslint-disable-next-line no-await-in-loop
+      await budget.save();
+    }
+  }
+
   return res.json(budgets);
 }
 

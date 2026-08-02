@@ -16,9 +16,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Pagination } from '@/components/ui/Pagination';
 import {
   labelMembershipStatus,
-  labelMembershipType,
   MEMBERSHIP_STATUS_OPTIONS,
-  MEMBERSHIP_TYPE_OPTIONS,
 } from '@/lib/membershipTaxonomy';
 
 type UserRow = AuthUser & { id: string };
@@ -48,7 +46,6 @@ export default function SuperadminUsersListPage() {
   const [councils, setCouncils] = useState<Array<{ _id: string; name: string }>>([]);
   const [councilId, setCouncilId] = useState('');
   const [isActiveFilter, setIsActiveFilter] = useState('');
-  const [membershipTypeFilter, setMembershipTypeFilter] = useState('');
   const [membershipStatusFilter, setMembershipStatusFilter] = useState('');
   const [badgeFilter, setBadgeFilter] = useState<'' | 'BADGED' | 'NON_BADGED'>('');
   const [err, setErr] = useState<string | null>(null);
@@ -74,7 +71,6 @@ export default function SuperadminUsersListPage() {
     if (churchId) query.set('churchId', churchId);
     if (councilId) query.set('councilId', councilId);
     if (isActiveFilter) query.set('isActive', isActiveFilter);
-    if (membershipTypeFilter) query.set('membershipType', membershipTypeFilter);
     if (membershipStatusFilter) query.set('membershipStatus', membershipStatusFilter);
     if (badgeFilter) query.set('memberBadgeType', badgeFilter);
     const res = await apiFetch<{ data: UserRow[]; total: number; page: number; limit: number; totalPages: number }>(
@@ -89,7 +85,6 @@ export default function SuperadminUsersListPage() {
     churchId,
     councilId,
     isActiveFilter,
-    membershipTypeFilter,
     membershipStatusFilter,
     badgeFilter,
     page,
@@ -282,24 +277,6 @@ export default function SuperadminUsersListPage() {
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-neutral-600">Membership type</label>
-          <select
-            value={membershipTypeFilter}
-            onChange={(e) => {
-              setMembershipTypeFilter(e.target.value);
-              setPage(1);
-            }}
-            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20"
-          >
-            <option value="">All types</option>
-            {MEMBERSHIP_TYPE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
           <label className="mb-1 block text-xs font-medium text-neutral-600">Membership status</label>
           <select
             value={membershipStatusFilter}
@@ -346,7 +323,6 @@ export default function SuperadminUsersListPage() {
               setChurchId('');
               setCouncilId('');
               setIsActiveFilter('');
-              setMembershipTypeFilter('');
               setMembershipStatusFilter('');
               setBadgeFilter('');
               setPage(1);
@@ -391,8 +367,7 @@ export default function SuperadminUsersListPage() {
                 Role: {normalizeMemberRoleLabel(u.memberRoleDisplay || u.memberCategory || (u.role === 'ADMIN' ? 'Church admin' : 'MEMBER'))}
               </p>
               <p className="mt-1 text-xs text-neutral-600">
-                Type: {labelMembershipType(u.membershipType)} · Membership:{' '}
-                {labelMembershipStatus(u.membershipStatus)}
+                Membership: {labelMembershipStatus(u.membershipStatus)}
               </p>
               <p className="mt-1 text-xs text-neutral-600">
                 Church:{' '}
@@ -470,7 +445,6 @@ export default function SuperadminUsersListPage() {
                 <th className="px-4 py-3 font-medium">Email</th>
                 <th className="px-4 py-3 font-medium">Member ID</th>
                 <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Type</th>
                 <th className="px-4 py-3 font-medium">Membership</th>
                 <th className="px-4 py-3 font-medium">Badge</th>
                 <th className="px-4 py-3 font-medium">Church role</th>
@@ -485,9 +459,6 @@ export default function SuperadminUsersListPage() {
                   <td className="px-4 py-3">{u.email}</td>
                   <td className="px-4 py-3 font-mono text-xs text-neutral-700">{u.memberId || '—'}</td>
                   <td className="px-4 py-3">{u.fullName || '—'}</td>
-                  <td className="px-4 py-3 text-xs text-neutral-800">
-                    {labelMembershipType(u.membershipType)}
-                  </td>
                   <td className="px-4 py-3 text-xs text-neutral-800">
                     {labelMembershipStatus(u.membershipStatus)}
                   </td>

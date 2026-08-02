@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Eye, Loader2, UserX } from 'lucide-react';
 import { apiFetch, type AuthUser } from '@/lib/api';
 import { INACTIVE_REASON_OPTIONS, formatStatusWhen } from '@/lib/memberStatus';
-import { labelMembershipStatus, labelMembershipType } from '@/lib/membershipTaxonomy';
+import { labelMembershipStatus } from '@/lib/membershipTaxonomy';
 import { Pagination } from '@/components/ui/Pagination';
 
 export type InactiveMemberRow = AuthUser & {
@@ -177,7 +177,6 @@ export function InactiveMembersPanel({
                   <th className="px-4 py-3 font-medium">Name</th>
                   <th className="px-4 py-3 font-medium">Email</th>
                   {mode === 'superadmin' ? <th className="px-4 py-3 font-medium">Church</th> : null}
-                  <th className="px-4 py-3 font-medium">Type</th>
                   <th className="px-4 py-3 font-medium">Membership status</th>
                   <th className="px-4 py-3 font-medium">Reason</th>
                   <th className="px-4 py-3 font-medium">Note</th>
@@ -199,9 +198,6 @@ export function InactiveMembersPanel({
                       {mode === 'superadmin' ? (
                         <td className="px-4 py-3 text-neutral-700">{churchName}</td>
                       ) : null}
-                      <td className="px-4 py-3 text-xs text-neutral-800">
-                        {labelMembershipType(m.membershipType)}
-                      </td>
                       <td className="px-4 py-3 text-xs text-neutral-800">
                         {labelMembershipStatus(m.membershipStatus)}
                       </td>

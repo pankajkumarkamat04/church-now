@@ -1,17 +1,7 @@
 /**
- * Congregation membership taxonomy (separate from office memberCategory / account isActive).
- *
- * Type  = who they are in the membership structure (e.g. Youth Member, Full Member)
- * Status = where they are in the membership journey / lifecycle
+ * Congregation membership lifecycle status
+ * (separate from office memberCategory / account isActive).
  */
-
-const MEMBERSHIP_TYPES = ['VISITOR', 'YOUTH_MEMBER', 'FULL_MEMBER'];
-
-const MEMBERSHIP_TYPE_LABELS = {
-  VISITOR: 'Visitor',
-  YOUTH_MEMBER: 'Youth Member',
-  FULL_MEMBER: 'Full Member',
-};
 
 const MEMBERSHIP_STATUSES = [
   'VISITOR',
@@ -54,21 +44,10 @@ function normalizeMembershipCode(value) {
     .replace(/\s+/g, '_');
 }
 
-function normalizeMembershipType(value, { fallback = 'FULL_MEMBER' } = {}) {
-  const code = normalizeMembershipCode(value);
-  if (MEMBERSHIP_TYPES.includes(code)) return code;
-  return fallback;
-}
-
 function normalizeMembershipStatus(value, { fallback = 'ACTIVE' } = {}) {
   const code = normalizeMembershipCode(value);
   if (MEMBERSHIP_STATUSES.includes(code)) return code;
   return fallback;
-}
-
-function membershipTypeLabel(code) {
-  const c = normalizeMembershipCode(code);
-  return MEMBERSHIP_TYPE_LABELS[c] || c || '—';
 }
 
 function membershipStatusLabel(code) {
@@ -88,15 +67,11 @@ function accountActiveFromMembershipStatus(status) {
 }
 
 module.exports = {
-  MEMBERSHIP_TYPES,
-  MEMBERSHIP_TYPE_LABELS,
   MEMBERSHIP_STATUSES,
   MEMBERSHIP_STATUS_LABELS,
   MEMBERSHIP_STATUSES_INACTIVE_ACCOUNT,
   MEMBERSHIP_STATUSES_ACTIVE_ACCOUNT,
-  normalizeMembershipType,
   normalizeMembershipStatus,
-  membershipTypeLabel,
   membershipStatusLabel,
   accountActiveFromMembershipStatus,
 };

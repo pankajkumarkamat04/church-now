@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Eye, Layers, Pencil, Plus, Shield, Trash2, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { canAccessSuperadminPanel } from '@/lib/superadminPanel';
 import { leadershipSummary } from '@/components/church/ChurchLeadershipEditor';
 import { ChurchViewModal } from '@/components/church/ChurchViewModal';
 import { localMinisterFromChurch, withRevMinisterPrefix } from '@/lib/churchLocalMinister';
@@ -46,13 +47,13 @@ export default function SuperadminChurchesListPage() {
   }, [token, page, pageSize]);
 
   useEffect(() => {
-    if (!loading && (!user || user.role !== 'SUPERADMIN')) {
+    if (!loading && (!user || !canAccessSuperadminPanel(user))) {
       router.replace('/login');
     }
   }, [loading, user, router]);
 
   useEffect(() => {
-    if (user?.role === 'SUPERADMIN' && token) {
+    if (canAccessSuperadminPanel(user) && token) {
       load().catch((e) => setErr(e instanceof Error ? e.message : 'Failed to load'));
     }
   }, [user, token, load]);
@@ -84,7 +85,7 @@ export default function SuperadminChurchesListPage() {
     }
   }
 
-  if (!user || user.role !== 'SUPERADMIN') {
+  if (!user || !canAccessSuperadminPanel(user)) {
     return null;
   }
 

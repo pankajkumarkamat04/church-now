@@ -15,6 +15,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  Shield,
   Wallet,
 } from 'lucide-react';
 import { canAccessMemberPortal, getDefaultDashboardPath, useAuth } from '@/contexts/AuthContext';
@@ -22,7 +23,7 @@ import { BrandIdentity } from '@/components/branding/BrandIdentity';
 import { PortalToggle } from '@/components/dashboard/PortalToggle';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { AppFooter } from '@/components/layout/AppFooter';
-import { isDualPortalUser } from '@/lib/dashboardRouting';
+import { isAdminSuperadminPortalUser, isDualPortalUser } from '@/lib/dashboardRouting';
 
 export function MemberDashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
@@ -129,6 +130,12 @@ export function MemberDashboardLayout({ children }: { children: React.ReactNode 
           <Link href="/dashboard/admin" className={itemClass(pathname.startsWith('/dashboard/admin'))}>
             <Briefcase className="size-4 shrink-0" />
             Church admin portal
+          </Link>
+        ) : null}
+        {isAdminSuperadminPortalUser(user) ? (
+          <Link href="/dashboard/superadmin" className={itemClass(pathname.startsWith('/dashboard/superadmin'))}>
+            <Shield className="size-4 shrink-0" />
+            Control panel
           </Link>
         ) : null}
       </nav>

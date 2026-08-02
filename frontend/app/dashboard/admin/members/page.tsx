@@ -15,9 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Pagination } from '@/components/ui/Pagination';
 import {
   MEMBERSHIP_STATUS_OPTIONS,
-  MEMBERSHIP_TYPE_OPTIONS,
   labelMembershipStatus,
-  labelMembershipType,
 } from '@/lib/membershipTaxonomy';
 
 type MemberRow = AuthUser & { id: string };
@@ -50,7 +48,6 @@ export default function AdminMembersListPage() {
   const [councils, setCouncils] = useState<Array<{ _id: string; name: string }>>([]);
   const [councilId, setCouncilId] = useState('');
   const [isActiveFilter, setIsActiveFilter] = useState('');
-  const [membershipTypeFilter, setMembershipTypeFilter] = useState('');
   const [membershipStatusFilter, setMembershipStatusFilter] = useState('');
   const [badgeFilter, setBadgeFilter] = useState<''
     | 'BADGED'
@@ -69,7 +66,6 @@ export default function AdminMembersListPage() {
     const query = new URLSearchParams({ page: String(page), limit: String(pageSize) });
     if (councilId) query.set('councilId', councilId);
     if (isActiveFilter) query.set('isActive', isActiveFilter);
-    if (membershipTypeFilter) query.set('membershipType', membershipTypeFilter);
     if (membershipStatusFilter) query.set('membershipStatus', membershipStatusFilter);
     if (badgeFilter) query.set('memberBadgeType', badgeFilter);
     const [res, c] = await Promise.all([
@@ -81,7 +77,7 @@ export default function AdminMembersListPage() {
     setMembers(res.data);
     setMeta({ total: res.total, totalPages: res.totalPages, limit: res.limit });
     setChurchName(c?.name || 'My church');
-  }, [token, councilId, isActiveFilter, membershipTypeFilter, membershipStatusFilter, badgeFilter, page, pageSize]);
+  }, [token, councilId, isActiveFilter, membershipStatusFilter, badgeFilter, page, pageSize]);
 
   useEffect(() => {
     if (!loading && (!user || user.role !== 'ADMIN')) {
@@ -196,7 +192,7 @@ export default function AdminMembersListPage() {
 
       <div className="mb-4 rounded-xl border border-neutral-200 bg-white p-4">
         <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-sky-700">Filters</p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-neutral-600">Council</label>
             <select
@@ -222,21 +218,6 @@ export default function AdminMembersListPage() {
               <option value="">All account statuses</option>
               <option value="true">Active account</option>
               <option value="false">Inactive account</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-neutral-600">Membership type</label>
-            <select
-              value={membershipTypeFilter}
-              onChange={(e) => setMembershipTypeFilter(e.target.value)}
-              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20"
-            >
-              <option value="">All types</option>
-              {MEMBERSHIP_TYPE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
             </select>
           </div>
           <div>
@@ -269,29 +250,28 @@ export default function AdminMembersListPage() {
         </div>
         <div
           className={`mt-3 flex items-center justify-between rounded-lg border px-3 py-2 ${
-            councilId || isActiveFilter || membershipTypeFilter || membershipStatusFilter || badgeFilter
+            councilId || isActiveFilter || membershipStatusFilter || badgeFilter
               ? 'border-sky-200 bg-sky-50'
               : 'border-neutral-200 bg-neutral-50'
           }`}
         >
           <p
             className={`text-xs ${
-              councilId || isActiveFilter || membershipTypeFilter || membershipStatusFilter || badgeFilter
+              councilId || isActiveFilter || membershipStatusFilter || badgeFilter
                 ? 'text-sky-900'
                 : 'text-neutral-700'
             }`}
           >
-            {councilId || isActiveFilter || membershipTypeFilter || membershipStatusFilter || badgeFilter
+            {councilId || isActiveFilter || membershipStatusFilter || badgeFilter
               ? 'Filters applied.'
               : 'No filters active.'}
           </p>
-          {(councilId || isActiveFilter || membershipTypeFilter || membershipStatusFilter || badgeFilter) && (
+          {(councilId || isActiveFilter || membershipStatusFilter || badgeFilter) && (
             <button
               type="button"
               onClick={() => {
                 setCouncilId('');
                 setIsActiveFilter('');
-                setMembershipTypeFilter('');
                 setMembershipStatusFilter('');
                 setBadgeFilter('');
               }}
@@ -313,8 +293,7 @@ export default function AdminMembersListPage() {
               <p className="mt-1 text-xs text-neutral-600">Councils: {(m.councils || []).length ? (m.councils || []).map((c) => c.name).join(', ') : '—'}</p>
               <p className="mt-1 text-xs text-neutral-600">Membership: {formatShortDate(m.membershipDate || m.membership_date || null)}</p>
               <p className="mt-1 text-xs text-neutral-600">
-                Type: {labelMembershipType(m.membershipType)} · Status:{' '}
-                {labelMembershipStatus(m.membershipStatus)}
+                Status: {labelMembershipStatus(m.membershipStatus)}
               </p>
               <p className="mt-1 text-xs text-neutral-600">Role: {normalizeMemberRoleLabel(m.memberRoleDisplay || m.memberCategory || 'MEMBER')}</p>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -375,7 +354,6 @@ export default function AdminMembersListPage() {
                 <th className="px-4 py-3 font-medium">Member ID</th>
 
                 <th className="px-4 py-3 font-medium">Councils</th>
-                <th className="px-4 py-3 font-medium">Type</th>
                 <th className="px-4 py-3 font-medium">Membership status</th>
                 <th className="px-4 py-3 font-medium">Joined</th>
                 <th className="px-4 py-3 font-medium">Badge</th>
@@ -393,9 +371,6 @@ export default function AdminMembersListPage() {
 
                   <td className="max-w-[10rem] px-4 py-3 text-xs" title={(m.councils || []).map((c) => c.name).join(', ')}>
                     {(m.councils || []).length ? (m.councils || []).map((c) => c.name).join(', ') : '—'}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-neutral-800">
-                    {labelMembershipType(m.membershipType)}
                   </td>
                   <td className="px-4 py-3 text-xs text-neutral-800">
                     {labelMembershipStatus(m.membershipStatus)}

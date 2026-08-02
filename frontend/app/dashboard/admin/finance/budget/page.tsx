@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Plus } from 'lucide-react';
 import { FinanceSectionNav } from '@/components/finance/FinanceSectionNav';
 import { useAuth } from '@/contexts/AuthContext';
-import { createBudget, fetchBudgets, formatUsd } from '@/lib/accounting';
+import { createBudget, fetchBudgets, formatUsd, budgetDisplayTotals } from '@/lib/accounting';
 import { BUDGET_PERIODS, type Budget } from '@/lib/accountingTypes';
 import { hasTreasurerPrivileges } from '@/app/dashboard/admin/payments/_lib/treasurer-shared';
 
@@ -106,7 +106,9 @@ export default function AdminBudgetPage() {
       ) : null}
 
       <div className="grid gap-4">
-        {budgets.map((budget) => (
+        {budgets.map((budget) => {
+          const totals = budgetDisplayTotals(budget);
+          return (
           <Link
             key={budget._id}
             href={`/dashboard/admin/finance/budget/${budget._id}`}
@@ -119,26 +121,41 @@ export default function AdminBudgetPage() {
               </div>
               <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(budget.status)}`}>{budget.status}</span>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-4">
+            <div className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <div>
                 <p className="text-xs text-neutral-500">Income budget</p>
-                <p className="font-medium">{formatUsd(budget.totalIncomeBudget)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-neutral-500">Income actual</p>
-                <p className="font-medium text-emerald-800">{formatUsd(budget.totalActualIncome)}</p>
+                <p className="font-medium text-neutral-900">{formatUsd(totals.incomeBudget)}</p>
               </div>
               <div>
                 <p className="text-xs text-neutral-500">Expense budget</p>
-                <p className="font-medium">{formatUsd(budget.totalExpenseBudget)}</p>
+                <p className="font-medium text-neutral-900">{formatUsd(totals.expenseBudget)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-neutral-500">Net budget</p>
+                <p className="font-medium text-neutral-900">{formatUsd(totals.netBudget)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-neutral-500">Income actual</p>
+                <p className="font-medium text-emerald-800">{formatUsd(totals.incomeActual)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-neutral-500">Expense actual</p>
+                <p className="font-medium text-red-800">{formatUsd(totals.expenseActual)}</p>
               </div>
               <div>
                 <p className="text-xs text-neutral-500">Net actual</p>
-                <p className="font-medium">{formatUsd(budget.netActual)}</p>
+                <p
+                  className={`font-medium ${
+                    totals.netActual >= 0 ? 'text-emerald-800' : 'text-red-800'
+                  }`}
+                >
+                  {formatUsd(totals.netActual)}
+                </p>
               </div>
             </div>
           </Link>
-        ))}
+          );
+        })}
         {budgets.length === 0 && !busy ? (
           <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-10 text-center text-sm text-neutral-500">
             No budgets yet. Create one to plan congregation finances.

@@ -6,6 +6,7 @@ const { toProfileResponse, attachCouncilNamesToProfile } = require('../utils/mem
 const { resolveMemberIdForChurch, isMemberIdDuplicateKeyError } = require('../utils/memberId');
 const { syncMemberActiveStatusByPayments } = require('../utils/memberPaymentActivity');
 const { getConferenceLeadershipSummaryForMe } = require('../utils/conferenceLeaderAccess');
+const { canUserAccessSuperadminPanel } = require('../utils/superadminPanelAccess');
 
 const CHURCH_FIELDS =
   'name churchType conference mainChurch address city stateOrProvince postalCode country phone email latitude longitude isActive localLeadership councils';
@@ -126,7 +127,6 @@ async function register(req, res) {
       councilRegionIds: [],
       isDiaspora: false,
       memberCategory: 'MEMBER',
-      membershipType: 'VISITOR',
       membershipStatus: 'APPLICANT',
       memberId,
       isFullMember: false,
@@ -202,9 +202,10 @@ async function login(req, res) {
     });
     const profile = await attachCouncilNamesToProfile(toProfileResponse(user));
     const leadership = await getConferenceLeadershipSummaryForMe(user._id);
+    const canAccessSuperadminPanel = await canUserAccessSuperadminPanel(user);
     return res.json({
       token,
-      user: { ...profile, ...leadership },
+      user: { ...profile, ...leadership, canAccessSuperadminPanel },
     });
   } catch (err) {
     console.error(err);
@@ -223,7 +224,8 @@ async function me(req, res) {
     }
     const profile = await attachCouncilNamesToProfile(toProfileResponse(user));
     const leadership = await getConferenceLeadershipSummaryForMe(user._id);
-    return res.json({ ...profile, ...leadership });
+    const canAccessSuperadminPanel = await canUserAccessSuperadminPanel(user);
+    return res.json({ ...profile, ...leadership, canAccessSuperadminPanel });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'Failed to load profile' });

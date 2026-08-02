@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3,
   BookOpen,
+  Briefcase,
   Building2,
   Calendar,
   ChevronDown,
@@ -32,7 +33,7 @@ import { hasTreasurerPrivileges } from '@/app/dashboard/admin/payments/_lib/trea
 import { getDefaultDashboardPath, useAuth } from '@/contexts/AuthContext';
 import { PortalToggle } from '@/components/dashboard/PortalToggle';
 import { BrandIdentity } from '@/components/branding/BrandIdentity';
-import { isDualPortalUser } from '@/lib/dashboardRouting';
+import { isAdminSuperadminPortalUser, isDualPortalUser } from '@/lib/dashboardRouting';
 import { financeNavItems, isFinanceNavItemActive, isFinanceSectionActive } from '@/lib/financeNav';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { AppFooter } from '@/components/layout/AppFooter';
@@ -403,7 +404,7 @@ export function PanelLayout({
   const required = roleForVariant[variant];
   const meta = panelMeta[variant];
   const superadminPanelAccess =
-    variant === 'superadmin' && user ? canAccessSuperadminPanel(user.role) : false;
+    variant === 'superadmin' && user ? canAccessSuperadminPanel(user) : false;
   const superadminBadge =
     variant === 'superadmin' && user ? panelRoleLabel(user.role) : meta.badge;
   const adminChurchRoleLabel = variant === 'admin' ? resolveAdminChurchRole(user || {}) : '';
@@ -418,7 +419,7 @@ export function PanelLayout({
       return;
     }
     if (variant === 'superadmin') {
-      if (!canAccessSuperadminPanel(user.role)) router.replace(getDefaultDashboardPath(user));
+      if (!canAccessSuperadminPanel(user)) router.replace(getDefaultDashboardPath(user));
     } else if (user.role !== required) {
       router.replace(getDefaultDashboardPath(user));
     }
@@ -622,6 +623,19 @@ export function PanelLayout({
                     </Link>
                   </>
                 ) : null}
+
+                {isAdminSuperadminPortalUser(user) ? (
+                  <>
+                    <div className="my-2 border-t border-neutral-100 dark:border-neutral-800" />
+                    <Link
+                      href="/dashboard/superadmin"
+                      className={`${NAV_TOP_LINK} ${isNavActive(pathname, '/dashboard/superadmin', variant) ? meta.navActive : meta.navIdle}`}
+                    >
+                      <Shield className="size-4 shrink-0 opacity-80" aria-hidden />
+                      Control panel
+                    </Link>
+                  </>
+                ) : null}
               </>
             ) : (
               <>
@@ -633,6 +647,19 @@ export function PanelLayout({
                   {SUPER_DASHBOARD_LINK.icon}
                   {SUPER_DASHBOARD_LINK.label}
                 </Link>
+
+                {isAdminSuperadminPortalUser(user) ? (
+                  <>
+                    <div className="my-2 border-t border-neutral-100 dark:border-neutral-800" />
+                    <Link
+                      href="/dashboard/admin"
+                      className={`${NAV_TOP_LINK} ${meta.navIdle}`}
+                    >
+                      <Briefcase className="size-4 shrink-0 opacity-80" aria-hidden />
+                      Church admin portal
+                    </Link>
+                  </>
+                ) : null}
 
                 <div className="my-1 border-t border-neutral-100 dark:border-neutral-800" />
 
@@ -745,10 +772,12 @@ export function PanelLayout({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {variant === 'admin' ? <PortalToggle user={user} mode="admin" /> : null}
+              {variant === 'admin' || variant === 'superadmin' ? (
+                <PortalToggle user={user} mode={variant === 'admin' ? 'admin' : 'superadmin'} />
+              ) : null}
               <ThemeToggle />
               <span className={`hidden whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 sm:inline-flex sm:text-xs ${meta.rolePill}`}>
-                {variant === 'admin' ? adminChurchRoleLabel : user.role}
+                {variant === 'admin' ? adminChurchRoleLabel : superadminBadge || user.role}
               </span>
             </div>
           </div>

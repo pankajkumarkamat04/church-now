@@ -1,13 +1,3 @@
-/** Congregation membership type (structure) — separate from office memberCategory. */
-export const MEMBERSHIP_TYPES = ['VISITOR', 'YOUTH_MEMBER', 'FULL_MEMBER'] as const;
-export type MembershipType = (typeof MEMBERSHIP_TYPES)[number];
-
-export const MEMBERSHIP_TYPE_OPTIONS: { value: MembershipType; label: string }[] = [
-  { value: 'VISITOR', label: 'Visitor' },
-  { value: 'YOUTH_MEMBER', label: 'Youth Member' },
-  { value: 'FULL_MEMBER', label: 'Full Member' },
-];
-
 /** Membership journey / lifecycle status. */
 export const MEMBERSHIP_STATUSES = [
   'VISITOR',
@@ -38,19 +28,9 @@ export const MEMBERSHIP_STATUS_OPTIONS: { value: MembershipStatus; label: string
   { value: 'DECEASED', label: 'Deceased' },
 ];
 
-export function labelMembershipType(code?: string | null): string {
-  const hit = MEMBERSHIP_TYPE_OPTIONS.find((o) => o.value === String(code || '').toUpperCase());
-  return hit?.label || code || '—';
-}
-
 export function labelMembershipStatus(code?: string | null): string {
   const hit = MEMBERSHIP_STATUS_OPTIONS.find((o) => o.value === String(code || '').toUpperCase());
   return hit?.label || code || '—';
-}
-
-export function normalizeMembershipType(code?: string | null): MembershipType {
-  const v = String(code || '').toUpperCase() as MembershipType;
-  return MEMBERSHIP_TYPES.includes(v) ? v : 'FULL_MEMBER';
 }
 
 export function normalizeMembershipStatus(code?: string | null): MembershipStatus {

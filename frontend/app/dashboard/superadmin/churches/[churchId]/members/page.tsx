@@ -10,12 +10,11 @@ import { RegistrationApprovalModal } from '@/components/members/RegistrationAppr
 import { apiFetch, type AuthUser } from '@/lib/api';
 import { btn } from '@/lib/uiClasses';
 import { useAuth } from '@/contexts/AuthContext';
+import { canAccessSuperadminPanel } from '@/lib/superadminPanel';
 import { Pagination } from '@/components/ui/Pagination';
 import {
   labelMembershipStatus,
-  labelMembershipType,
   MEMBERSHIP_STATUS_OPTIONS,
-  MEMBERSHIP_TYPE_OPTIONS,
 } from '@/lib/membershipTaxonomy';
 import type { ChurchRecord } from '../../types';
 
@@ -68,7 +67,6 @@ function SuperadminChurchMembersPageInner() {
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'MEMBER' | 'ADMIN'>('ALL');
   const [councilId, setCouncilId] = useState('');
   const [isActiveFilter, setIsActiveFilter] = useState('');
-  const [membershipTypeFilter, setMembershipTypeFilter] = useState('');
   const [membershipStatusFilter, setMembershipStatusFilter] = useState('');
   const [badgeFilter, setBadgeFilter] = useState<'' | 'BADGED' | 'NON_BADGED'>('');
   const [err, setErr] = useState<string | null>(null);
@@ -92,7 +90,6 @@ function SuperadminChurchMembersPageInner() {
     roleFilter !== 'ALL' ||
     Boolean(councilId) ||
     Boolean(isActiveFilter) ||
-    Boolean(membershipTypeFilter) ||
     Boolean(membershipStatusFilter) ||
     Boolean(badgeFilter) ||
     (isMainChurch && Boolean(localChurchFilter));
@@ -114,9 +111,6 @@ function SuperadminChurchMembersPageInner() {
     }
     if (isActiveFilter === 'true') parts.push('active account');
     else if (isActiveFilter === 'false') parts.push('inactive account');
-    if (membershipTypeFilter) {
-      parts.push(labelMembershipType(membershipTypeFilter));
-    }
     if (membershipStatusFilter) {
       parts.push(labelMembershipStatus(membershipStatusFilter));
     }
@@ -132,7 +126,6 @@ function SuperadminChurchMembersPageInner() {
     roleFilter,
     councilId,
     isActiveFilter,
-    membershipTypeFilter,
     membershipStatusFilter,
     badgeFilter,
     councils,
@@ -163,7 +156,6 @@ function SuperadminChurchMembersPageInner() {
     }
     if (councilId) query.set('councilId', councilId);
     if (isActiveFilter) query.set('isActive', isActiveFilter);
-    if (membershipTypeFilter) query.set('membershipType', membershipTypeFilter);
     if (membershipStatusFilter) query.set('membershipStatus', membershipStatusFilter);
     if (badgeFilter) query.set('memberBadgeType', badgeFilter);
 
@@ -181,7 +173,6 @@ function SuperadminChurchMembersPageInner() {
     localChurchFilter,
     councilId,
     isActiveFilter,
-    membershipTypeFilter,
     membershipStatusFilter,
     badgeFilter,
     page,
@@ -189,24 +180,24 @@ function SuperadminChurchMembersPageInner() {
   ]);
 
   useEffect(() => {
-    if (!loading && (!user || user.role !== 'SUPERADMIN')) {
+    if (!loading && (!user || !canAccessSuperadminPanel(user))) {
       router.replace('/login');
     }
   }, [loading, user, router]);
 
   useEffect(() => {
-    if (user?.role !== 'SUPERADMIN' || !token || !churchId) return;
+    if (!canAccessSuperadminPanel(user) || !token || !churchId) return;
     loadChurch().catch((e) => setErr(e instanceof Error ? e.message : 'Failed to load church'));
   }, [user, token, churchId, loadChurch]);
 
   useEffect(() => {
-    if (user?.role !== 'SUPERADMIN' || !token || !churchId || tab !== 'members' || !church) return;
+    if (!canAccessSuperadminPanel(user) || !token || !churchId || tab !== 'members' || !church) return;
     loadMembers().catch((e) => setErr(e instanceof Error ? e.message : 'Failed to load members'));
   }, [user, token, churchId, church, tab, loadMembers]);
 
   useEffect(() => {
     async function loadCouncils() {
-      if (!token || user?.role !== 'SUPERADMIN') return;
+      if (!token || !canAccessSuperadminPanel(user)) return;
       try {
         const rows = await apiFetch<Array<{ _id: string; name: string }>>('/api/superadmin/councils', { token });
         setCouncils(rows);
@@ -219,7 +210,7 @@ function SuperadminChurchMembersPageInner() {
 
   useEffect(() => {
     async function loadLocalChurches() {
-      if (!token || user?.role !== 'SUPERADMIN' || church?.churchType !== 'MAIN') return;
+      if (!token || !canAccessSuperadminPanel(user) || church?.churchType !== 'MAIN') return;
       try {
         const rows = await apiFetch<SubChurchOption[]>('/api/superadmin/sub-churches', { token });
         setLocalChurches(Array.isArray(rows) ? rows : []);
@@ -236,7 +227,6 @@ function SuperadminChurchMembersPageInner() {
     roleFilter,
     councilId,
     isActiveFilter,
-    membershipTypeFilter,
     membershipStatusFilter,
     badgeFilter,
     localChurchFilter,
@@ -255,7 +245,7 @@ function SuperadminChurchMembersPageInner() {
     router.replace(url, { scroll: false });
   }
 
-  if (!user || user.role !== 'SUPERADMIN') return null;
+  if (!user || !canAccessSuperadminPanel(user)) return null;
 
   return (
     <div className="dashboard-page w-full min-w-0">
@@ -423,21 +413,6 @@ function SuperadminChurchMembersPageInner() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-neutral-600">Membership type</label>
-                <select
-                  value={membershipTypeFilter}
-                  onChange={(e) => setMembershipTypeFilter(e.target.value)}
-                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20"
-                >
-                  <option value="">All types</option>
-                  {MEMBERSHIP_TYPE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
                 <label className="mb-1 block text-xs font-medium text-neutral-600">Membership status</label>
                 <select
                   value={membershipStatusFilter}
@@ -478,7 +453,6 @@ function SuperadminChurchMembersPageInner() {
                     setRoleFilter('ALL');
                     setCouncilId('');
                     setIsActiveFilter('');
-                    setMembershipTypeFilter('');
                     setMembershipStatusFilter('');
                     setBadgeFilter('');
                     setLocalChurchFilter('');
@@ -507,8 +481,7 @@ function SuperadminChurchMembersPageInner() {
                       Councils: {(m.councils || []).length ? (m.councils || []).map((c) => c.name).join(', ') : '—'}
                     </p>
                     <p className="mt-1 text-xs text-neutral-600">
-                      Type: {labelMembershipType(m.membershipType)} · Status:{' '}
-                      {labelMembershipStatus(m.membershipStatus)}
+                      Status: {labelMembershipStatus(m.membershipStatus)}
                     </p>
                     <p className="mt-1 text-xs text-neutral-600">
                       Joined: {formatShortDate(m.membershipDate || m.membership_date || null)}
@@ -591,7 +564,6 @@ function SuperadminChurchMembersPageInner() {
                     {isMainChurch ? <th className="px-4 py-3 font-medium">Congregation</th> : null}
                     <th className="px-4 py-3 font-medium">Email</th>
                     <th className="px-4 py-3 font-medium">Name</th>
-                    <th className="px-4 py-3 font-medium">Type</th>
                     <th className="px-4 py-3 font-medium">Membership</th>
                     <th className="px-4 py-3 font-medium">Councils</th>
                     <th className="px-4 py-3 font-medium">Joined</th>
@@ -612,9 +584,6 @@ function SuperadminChurchMembersPageInner() {
                         ) : null}
                         <td className="px-4 py-3">{m.email}</td>
                         <td className="px-4 py-3">{m.fullName || '—'}</td>
-                        <td className="px-4 py-3 text-xs text-neutral-800">
-                          {labelMembershipType(m.membershipType)}
-                        </td>
                         <td className="px-4 py-3 text-xs text-neutral-800">
                           {labelMembershipStatus(m.membershipStatus)}
                         </td>

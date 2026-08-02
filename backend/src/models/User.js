@@ -114,17 +114,8 @@ const userSchema = new mongoose.Schema(
       default: 'MEMBER',
     },
     /**
-     * Congregation membership class (Visitor / Youth / Full Member).
-     * Separate from memberCategory (office roles like PASTOR) and from account isActive.
-     */
-    membershipType: {
-      type: String,
-      enum: ['VISITOR', 'YOUTH_MEMBER', 'FULL_MEMBER'],
-      default: 'FULL_MEMBER',
-      index: true,
-    },
-    /**
      * Membership journey / lifecycle status (Applicant, Under Instruction, Active, Deceased, …).
+     * Separate from memberCategory (office roles) and from account isActive.
      */
     membershipStatus: {
       type: String,

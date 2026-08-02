@@ -3,7 +3,7 @@ import { SuperadminDashboardLayout } from '@/components/dashboard/SuperadminDash
 
 export default function SuperadminPanelRootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ProtectedRoute allowedRoles={['SUPERADMIN', 'CHURCH_ADMIN']}>
+    <ProtectedRoute requireSuperadminPanel>
       <SuperadminDashboardLayout>{children}</SuperadminDashboardLayout>
     </ProtectedRoute>
   );

@@ -15,7 +15,11 @@ const { resolveMemberIdForChurch, isMemberIdDuplicateKeyError, MEMBER_LIST_SORT 
 const {
   validateChurchLeadershipPayload,
   populateLeadershipPaths,
+  normalizeLocalLeadership,
+  normalizeCouncils,
+  collectLeadershipUserIdsForAdminSync,
 } = require('../utils/churchLeadershipValidation');
+const { syncChurchLeadershipAdmins } = require('../utils/churchLeadershipAdminSync');
 const { syncChurchMemberRoleDisplays } = require('../utils/memberRoleSync');
 const { normalizeAndValidateGlobalCouncilIds } = require('../utils/globalCouncilIds');
 const { getPaginationParams, paginatedResponse } = require('../utils/paginate');
@@ -96,20 +100,90 @@ async function updateMyChurch(req, res) {
       return res.status(404).json({ message: 'Church not found' });
     }
     Object.assign(church, updates);
-    if (req.body.councils !== undefined) {
+
+    let previousAdminLeaderIds = [];
+    let previousCommitteeIds = [];
+    const touchingLeadership =
+      req.body.localLeadership !== undefined || req.body.councils !== undefined;
+
+    if (touchingLeadership) {
       try {
-        const { councils } = await validateChurchLeadershipPayload(
+        const prevL = normalizeLocalLeadership(
+          church.localLeadership?.toObject?.() || church.localLeadership || {}
+        );
+        const prevC = normalizeCouncils(church.councils?.toObject?.() || church.councils || []);
+        previousAdminLeaderIds = collectLeadershipUserIdsForAdminSync(prevL, prevC);
+        previousCommitteeIds = prevL.committeeMembers || [];
+
+        const existingSpiritualPastor =
+          church.localLeadership?.spiritualPastor?._id ||
+          church.localLeadership?.spiritualPastor ||
+          null;
+        const existingSpiritualId = existingSpiritualPastor
+          ? String(existingSpiritualPastor)
+          : null;
+
+        let leadershipSrc =
+          req.body.localLeadership !== undefined
+            ? { ...req.body.localLeadership }
+            : church.localLeadership?.toObject?.() || church.localLeadership || {};
+
+        if (church.churchType === 'MAIN' && req.body.localLeadership !== undefined) {
+          if (Object.prototype.hasOwnProperty.call(req.body.localLeadership, 'spiritualPastor')) {
+            const incoming = req.body.localLeadership.spiritualPastor
+              ? String(
+                  typeof req.body.localLeadership.spiritualPastor === 'object' &&
+                    req.body.localLeadership.spiritualPastor._id
+                    ? req.body.localLeadership.spiritualPastor._id
+                    : req.body.localLeadership.spiritualPastor
+                )
+              : null;
+            if (incoming !== existingSpiritualId) {
+              return res.status(400).json({
+                message:
+                  'Main church spiritual leader must be selected and assigned from Pastor Management (Main Church Pastor tab).',
+              });
+            }
+          }
+        }
+        leadershipSrc = { ...leadershipSrc, spiritualPastor: existingSpiritualId };
+
+        const councilsSrc =
+          req.body.councils !== undefined
+            ? req.body.councils
+            : church.councils?.toObject?.() || church.councils || [];
+        const { leadership, councils } = await validateChurchLeadershipPayload(
           church._id,
-          church.localLeadership?.toObject?.() || church.localLeadership || {},
-          req.body.councils,
+          leadershipSrc,
+          councilsSrc,
           { churchType: church.churchType }
         );
+        leadership.spiritualPastor = existingSpiritualId;
+        church.localLeadership = leadership;
         church.councils = councils;
       } catch (e) {
-        return res.status(e.statusCode || 400).json({ message: e.message || 'Invalid councils payload' });
+        return res.status(e.statusCode || 400).json({ message: e.message || 'Invalid leadership data' });
       }
     }
+
     await church.save();
+
+    if (touchingLeadership) {
+      const nextL = normalizeLocalLeadership(
+        church.localLeadership?.toObject?.() || church.localLeadership || {}
+      );
+      const nextC = normalizeCouncils(church.councils?.toObject?.() || church.councils || []);
+      const nextAdminLeaderIds = collectLeadershipUserIdsForAdminSync(nextL, nextC);
+      const nextCommitteeIds = nextL.committeeMembers || [];
+      await syncChurchLeadershipAdmins(
+        church._id,
+        previousAdminLeaderIds,
+        nextAdminLeaderIds,
+        previousCommitteeIds,
+        nextCommitteeIds
+      );
+    }
+
     await syncChurchMemberRoleDisplays(church.toObject ? church.toObject() : church);
     const fresh = await Church.findById(id)
       .populate('conference', 'name conferenceId')
@@ -163,12 +237,6 @@ async function listMembers(req, res) {
       parts.push({ isActive: true });
     } else if (isActiveQuery === 'false') {
       parts.push({ isActive: false });
-    }
-    const membershipTypeQ = String(req.query.membershipType || '')
-      .trim()
-      .toUpperCase();
-    if (membershipTypeQ && ['VISITOR', 'YOUTH_MEMBER', 'FULL_MEMBER'].includes(membershipTypeQ)) {
-      parts.push({ membershipType: membershipTypeQ });
     }
     const membershipStatusQ = String(req.query.membershipStatus || '')
       .trim()
@@ -339,7 +407,6 @@ async function createMember(req, res) {
       conferenceIds: [adminChurch.conference],
       councilIds: councilResult.ids,
       memberCategory: normalizedCategory,
-      membershipType: req.body?.membershipType || 'FULL_MEMBER',
       membershipStatus: req.body?.membershipStatus || 'ACTIVE',
       gender,
       dateOfBirth,
@@ -504,7 +571,6 @@ async function setMemberStatus(req, res) {
       id: member._id,
       isActive: member.isActive,
       membershipStatus: member.membershipStatus || null,
-      membershipType: member.membershipType || null,
       inactiveReason: member.inactiveReason,
       inactiveReasonLabel: member.inactiveReason
         ? reasonLabel('INACTIVE', member.inactiveReason)

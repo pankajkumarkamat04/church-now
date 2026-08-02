@@ -1,11 +1,8 @@
 const { GENDERS, MEMBER_CATEGORIES, MEMBER_BADGE_TYPES } = require('../models/User');
 const { reasonLabel, serializeStatusHistory } = require('./memberStatus');
 const {
-  MEMBERSHIP_TYPES,
   MEMBERSHIP_STATUSES,
-  normalizeMembershipType,
   normalizeMembershipStatus,
-  membershipTypeLabel,
   membershipStatusLabel,
   accountActiveFromMembershipStatus,
 } = require('./membershipTaxonomy');
@@ -147,8 +144,6 @@ function toProfileResponse(userDoc) {
     /** Resolved global councils (name per council id) — set by `attachCouncilNamesToProfiles` */
     councils: [],
     memberCategory: u.memberCategory || 'MEMBER',
-    membershipType: normalizeMembershipType(u.membershipType, { fallback: 'FULL_MEMBER' }),
-    membershipTypeLabel: membershipTypeLabel(u.membershipType || 'FULL_MEMBER'),
     membershipStatus: normalizeMembershipStatus(u.membershipStatus, { fallback: 'ACTIVE' }),
     membershipStatusLabel: membershipStatusLabel(u.membershipStatus || 'ACTIVE'),
     memberBadgeType: u.memberBadgeType || 'NON_BADGED',
@@ -330,19 +325,6 @@ function applyMemberProfilePatch(user, body, options = {}) {
       return { error: `memberCategory must be one of: ${MEMBER_CATEGORIES.join(', ')}` };
     }
     user.memberCategory = v;
-  }
-  if (body.membershipType !== undefined && allowAdminFields) {
-    const raw = String(body.membershipType || '').trim();
-    if (!raw) {
-      return { error: 'membershipType is required' };
-    }
-    const code = normalizeMembershipType(raw, { fallback: '' });
-    if (!MEMBERSHIP_TYPES.includes(code)) {
-      return { error: `membershipType must be one of: ${MEMBERSHIP_TYPES.join(', ')}` };
-    }
-    user.membershipType = code;
-    if (code === 'FULL_MEMBER') user.isFullMember = true;
-    else if (code === 'VISITOR') user.isFullMember = false;
   }
   if (body.membershipStatus !== undefined && allowAdminFields) {
     const raw = String(body.membershipStatus || '').trim();

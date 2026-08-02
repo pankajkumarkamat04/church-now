@@ -304,5 +304,31 @@ export async function recordGlobalPayment(
 }
 
 export function formatUsd(amount: number) {
-  return `USD ${Number(amount || 0).toFixed(2)}`;
+  const n = Number(amount);
+  const safe = Number.isFinite(n) ? n : 0;
+  return `USD ${safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Prefer stored totals; recompute net when missing so list cards stay consistent. */
+export function budgetDisplayTotals(budget: {
+  totalIncomeBudget?: number;
+  totalExpenseBudget?: number;
+  totalActualIncome?: number;
+  totalActualExpense?: number;
+  netBudget?: number;
+  netActual?: number;
+}) {
+  const incomeBudget = Number(budget.totalIncomeBudget || 0);
+  const expenseBudget = Number(budget.totalExpenseBudget || 0);
+  const incomeActual = Number(budget.totalActualIncome || 0);
+  const expenseActual = Number(budget.totalActualExpense || 0);
+  const netBudget =
+    budget.netBudget != null && Number.isFinite(Number(budget.netBudget))
+      ? Number(budget.netBudget)
+      : incomeBudget - expenseBudget;
+  const netActual =
+    budget.netActual != null && Number.isFinite(Number(budget.netActual))
+      ? Number(budget.netActual)
+      : incomeActual - expenseActual;
+  return { incomeBudget, expenseBudget, incomeActual, expenseActual, netBudget, netActual };
 }

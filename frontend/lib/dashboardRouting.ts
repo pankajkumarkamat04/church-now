@@ -7,16 +7,7 @@ export const CONFERENCE_LEADER_PANEL_PATH = '/dashboard/conference-leader';
  * True for congregation members, and for church admins who were members (kept home church + member id).
  * Used for member API access and the member UI shell.
  */
-/** Church admins (including promoted members) use the admin dashboard. */
-export function canAccessAdminPortal(user: AuthUser | null | undefined): boolean {
-  return user?.role === 'ADMIN';
-}
-
-/** Promoted member→admin: both member and church admin portals. */
-export function isDualPortalUser(user: AuthUser | null | undefined): boolean {
-  return Boolean(canAccessAdminPortal(user) && canAccessMemberPortal(user));
-}
-
+/** True for congregation members, and for church admins who were members (kept home church + member id). */
 export function canAccessMemberPortal(user: AuthUser | null | undefined): boolean {
   if (!user) return false;
   if (user.role === 'MEMBER') return true;
@@ -31,8 +22,27 @@ export function canAccessMemberPortal(user: AuthUser | null | undefined): boolea
   return false;
 }
 
+/** Church admins (including promoted members) use the admin dashboard. */
+export function canAccessAdminPortal(user: AuthUser | null | undefined): boolean {
+  return user?.role === 'ADMIN';
+}
+
+/** Promoted member→admin: both member and church admin portals. */
+export function isDualPortalUser(user: AuthUser | null | undefined): boolean {
+  return Boolean(canAccessAdminPortal(user) && canAccessMemberPortal(user));
+}
+
+/**
+ * Main church ADMIN (leadership) can open the denomination control panel
+ * in addition to the church admin dashboard.
+ */
+export function isAdminSuperadminPortalUser(user: AuthUser | null | undefined): boolean {
+  return Boolean(user?.role === 'ADMIN' && user.canAccessSuperadminPanel);
+}
+
 /**
  * Post-login and marketing “dashboard” target. Promoted member→admin users land on the member portal first.
+ * Main church admins with control-panel access still default to the church admin portal (switch available).
  */
 export function getDefaultDashboardPath(user: AuthUser | null | undefined): string {
   if (!user) return '/login';

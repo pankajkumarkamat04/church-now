@@ -82,9 +82,6 @@ export type AuthUser = {
   /** Global councils linked via councilIds (names from API) */
   councils?: Array<{ _id: string; name: string }>;
   memberCategory?: MemberCategory;
-  /** Visitor / Youth Member / Full Member — separate from office category. */
-  membershipType?: string;
-  membershipTypeLabel?: string;
   /** Journey status: Applicant, Under Instruction, Active, Deceased, … */
   membershipStatus?: string;
   membershipStatusLabel?: string;
@@ -102,6 +99,8 @@ export type AuthUser = {
   memberId?: string;
   /** True for MEMBER, or ADMIN promoted from a member (home church + member id). Drives default portal. */
   canAccessMemberPortal?: boolean;
+  /** True for SUPERADMIN / CHURCH_ADMIN, or ADMIN who administers the Main Church. */
+  canAccessSuperadminPanel?: boolean;
   role: Role;
   church:
     | string

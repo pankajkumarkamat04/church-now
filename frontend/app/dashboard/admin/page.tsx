@@ -1,10 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch, type AuthUser, type Paginated, unwrapPaginatedArray } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { ChurchLeadershipEditor } from '@/components/church/ChurchLeadershipEditor';
+import type { ChurchRecord } from '@/app/dashboard/superadmin/churches/types';
+import { isAdminSuperadminPortalUser } from '@/lib/dashboardRouting';
 
 type LeadershipUserRef =
   | string
@@ -130,28 +133,44 @@ const linkSecondary =
   'rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700';
 
 export default function AdminDashboardIndexPage() {
-  const { user, token, loading } = useAuth();
+  const { user, token, loading, refreshUser } = useAuth();
   const router = useRouter();
+  const [tab, setTab] = useState<'overview' | 'leadership'>('overview');
   const [church, setChurch] = useState<ChurchDetails | null>(null);
+  const [churchRow, setChurchRow] = useState<ChurchRecord | null>(null);
   const [members, setMembers] = useState<Array<AuthUser & { id: string }>>([]);
+  const [inactiveMembersTotal, setInactiveMembersTotal] = useState(0);
   const [err, setErr] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && (!user || user.role !== 'ADMIN')) router.replace('/login');
   }, [loading, user, router]);
 
+  const loadChurch = useCallback(async () => {
+    if (!token || user?.role !== 'ADMIN') return null;
+    const row = await apiFetch<ChurchRecord>('/api/admin/church', { token });
+    setChurch(row as ChurchDetails);
+    setChurchRow(row);
+    return row;
+  }, [token, user]);
+
   useEffect(() => {
     async function load() {
       if (!token || user?.role !== 'ADMIN') return;
-      const [churchRow, memberRows] = await Promise.all([
-        apiFetch<ChurchDetails>('/api/admin/church', { token }),
+      const [, memberRows, inactivePage] = await Promise.all([
+        loadChurch(),
         apiFetch<AuthUser[] | Paginated<AuthUser>>('/api/admin/members?limit=500', { token }),
+        apiFetch<{ total?: number }>('/api/admin/members?isActive=false&limit=1', { token }),
       ]);
-      setChurch(churchRow);
       setMembers(unwrapPaginatedArray(memberRows));
+      setInactiveMembersTotal(typeof inactivePage.total === 'number' ? inactivePage.total : 0);
     }
     load().catch((e) => setErr(e instanceof Error ? e.message : 'Failed to load dashboard'));
-  }, [token, user]);
+  }, [token, user, loadChurch]);
+
+  const isMainChurch = church?.churchType === 'MAIN';
+  const showControlPanelLink = isAdminSuperadminPortalUser(user);
 
   const activeMembers = useMemo(() => members.filter((m) => m.isActive !== false).length, [members]);
   const leadershipMembers = useMemo(
@@ -193,6 +212,41 @@ export default function AdminDashboardIndexPage() {
         <p className={`mt-1 ${txtMuted}`}>
           {church?.city || 'City'}, {church?.country || 'Country'}
         </p>
+        {isMainChurch ? (
+          <p className="mt-2 text-xs text-sky-800 dark:text-sky-300">
+            Main church leadership uses both Church Admin and the Control Panel — switch from the header toggle.
+          </p>
+        ) : null}
+        <div className="mt-4 inline-flex rounded-lg border border-sky-200 bg-white/80 p-0.5 text-xs font-medium shadow-sm dark:border-neutral-600 dark:bg-neutral-900">
+          <button
+            type="button"
+            onClick={() => {
+              setTab('overview');
+              setSavedMsg(null);
+            }}
+            className={`rounded-md px-3 py-1.5 transition ${
+              tab === 'overview'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300'
+            }`}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('leadership');
+              setSavedMsg(null);
+            }}
+            className={`rounded-md px-3 py-1.5 transition ${
+              tab === 'leadership'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300'
+            }`}
+          >
+            Leadership
+          </button>
+        </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className={`${shellCard} p-3`}>
             <p className={txtLabel}>Church Type</p>
@@ -226,119 +280,188 @@ export default function AdminDashboardIndexPage() {
           {err}
         </p>
       ) : null}
+      {savedMsg ? (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{savedMsg}</p>
+      ) : null}
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div className={`${shellCard} p-4`}>
-          <p className={statLabel}>Total Members</p>
-          <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{members.length}</p>
-        </div>
-        <div className={`${shellCard} p-4`}>
-          <p className={statLabel}>Active Members</p>
-          <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{activeMembers}</p>
-        </div>
-        <div className={`${shellCard} p-4`}>
-          <p className={statLabel}>Leadership Roles</p>
-          <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{leadershipMembers}</p>
-        </div>
-        <div className={`${shellCard} p-4`}>
-          <p className={statLabel}>Councils</p>
-          <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{councilsCount}</p>
-        </div>
-        <div className={`${shellCard} p-4`}>
-          <p className={statLabel}>Active Ratio</p>
-          <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{activeRatio}%</p>
-        </div>
-      </section>
+      {tab === 'leadership' ? (
+        <section className={`${shellCard} p-5`}>
+          {churchRow?._id ? (
+            <ChurchLeadershipEditor
+              churchId={churchRow._id}
+              churchType={churchRow.churchType === 'MAIN' ? 'MAIN' : 'SUB'}
+              churchName={churchRow.name}
+              token={token}
+              row={churchRow}
+              saveMode="admin"
+              accent="sky"
+              showHeader
+              onSaved={async () => {
+                setSavedMsg(
+                  isMainChurch
+                    ? 'Leadership saved. Main church officers receive Church Admin + Control Panel access.'
+                    : 'Leadership saved.'
+                );
+                await loadChurch();
+                try {
+                  await refreshUser();
+                } catch {
+                  /* ignore */
+                }
+              }}
+            />
+          ) : (
+            <p className={txtMuted}>Church record is not available yet.</p>
+          )}
+          {showControlPanelLink ? (
+            <p className="mt-4 text-xs text-neutral-600 dark:text-neutral-400">
+              Also available in{' '}
+              <Link href="/dashboard/superadmin/churches" className="font-medium text-sky-700 hover:underline">
+                Control Panel → Churches
+              </Link>
+              .
+            </p>
+          ) : null}
+        </section>
+      ) : (
+        <>
+          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div className={`${shellCard} p-4`}>
+              <p className={statLabel}>Total Members</p>
+              <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{members.length}</p>
+            </div>
+            <div className={`${shellCard} p-4`}>
+              <p className={statLabel}>Active Members</p>
+              <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{activeMembers}</p>
+            </div>
+            <Link
+              href="/dashboard/admin/members/inactive"
+              className={`${shellCard} p-4 transition hover:border-amber-300 hover:shadow-md dark:hover:border-amber-700`}
+            >
+              <p className={statLabel}>Inactive Members</p>
+              <p className="mt-2 text-2xl font-semibold text-amber-800 dark:text-amber-200">{inactiveMembersTotal}</p>
+              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">View inactive list →</p>
+            </Link>
+            <div className={`${shellCard} p-4`}>
+              <p className={statLabel}>Leadership Roles</p>
+              <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{leadershipMembers}</p>
+            </div>
+            <div className={`${shellCard} p-4`}>
+              <p className={statLabel}>Councils</p>
+              <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{councilsCount}</p>
+            </div>
+            <div className={`${shellCard} p-4`}>
+              <p className={statLabel}>Active Ratio</p>
+              <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-neutral-50">{activeRatio}%</p>
+            </div>
+          </section>
 
-      <section className="grid gap-4 lg:grid-cols-3">
-        <div className={`${shellCard} p-5 lg:col-span-2`}>
-          <p className={`mb-4 ${txtTitle}`}>Church Details</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className={shellField}>
-              <p className={txtLabel}>Address</p>
-              <p className={`mt-1 ${txtValue}`}>{church?.address || '—'}</p>
+          <section className="grid gap-4 lg:grid-cols-3">
+            <div className={`${shellCard} p-5 lg:col-span-2`}>
+              <p className={`mb-4 ${txtTitle}`}>Church Details</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className={shellField}>
+                  <p className={txtLabel}>Address</p>
+                  <p className={`mt-1 ${txtValue}`}>{church?.address || '—'}</p>
+                </div>
+                <div className={shellField}>
+                  <p className={txtLabel}>State / Province</p>
+                  <p className={`mt-1 ${txtValue}`}>{church?.stateOrProvince || '—'}</p>
+                </div>
+                <div className={shellField}>
+                  <p className={txtLabel}>Postal Code</p>
+                  <p className={`mt-1 ${txtValue}`}>{church?.postalCode || '—'}</p>
+                </div>
+                <div className={shellField}>
+                  <p className={txtLabel}>Phone</p>
+                  <p className={`mt-1 ${txtValue}`}>{church?.phone || '—'}</p>
+                </div>
+                <div className={shellField}>
+                  <p className={txtLabel}>Email</p>
+                  <p className={`mt-1 ${txtValue}`}>{church?.email || '—'}</p>
+                </div>
+                <div className={shellField}>
+                  <p className={txtLabel}>Coordinates</p>
+                  <p className={`mt-1 ${txtValue}`}>
+                    {church?.latitude ?? '—'}, {church?.longitude ?? '—'}
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className={shellField}>
-              <p className={txtLabel}>State / Province</p>
-              <p className={`mt-1 ${txtValue}`}>{church?.stateOrProvince || '—'}</p>
+            <div className={`${shellCard} p-5`}>
+              <p className={`mb-4 ${txtTitle}`}>Local Leadership</p>
+              <div className="space-y-2 text-sm">
+                <div className={shellField}>
+                  <p className={txtLabel}>{primaryLocalLeaderLabel(church?.churchType)}</p>
+                  <p className={txtValueLead}>{primaryLeaderDisplay}</p>
+                </div>
+                <div className={shellField}>
+                  <p className={txtLabel}>Secretary</p>
+                  <p className={txtValueLead}>{secretaryDisplay}</p>
+                </div>
+                <div className={shellField}>
+                  <p className={txtLabel}>Treasurer</p>
+                  <p className={txtValueLead}>{treasurerDisplay}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('leadership')}
+                className="mt-4 text-xs font-medium text-sky-700 hover:text-sky-900"
+              >
+                Edit leadership →
+              </button>
             </div>
-            <div className={shellField}>
-              <p className={txtLabel}>Postal Code</p>
-              <p className={`mt-1 ${txtValue}`}>{church?.postalCode || '—'}</p>
-            </div>
-            <div className={shellField}>
-              <p className={txtLabel}>Phone</p>
-              <p className={`mt-1 ${txtValue}`}>{church?.phone || '—'}</p>
-            </div>
-            <div className={shellField}>
-              <p className={txtLabel}>Email</p>
-              <p className={`mt-1 ${txtValue}`}>{church?.email || '—'}</p>
-            </div>
-            <div className={shellField}>
-              <p className={txtLabel}>Coordinates</p>
-              <p className={`mt-1 ${txtValue}`}>
-                {church?.latitude ?? '—'}, {church?.longitude ?? '—'}
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className={`${shellCard} p-5`}>
-          <p className={`mb-4 ${txtTitle}`}>Local Leadership</p>
-          <div className="space-y-2 text-sm">
-            <div className={shellField}>
-              <p className={txtLabel}>{primaryLocalLeaderLabel(church?.churchType)}</p>
-              <p className={txtValueLead}>{primaryLeaderDisplay}</p>
-            </div>
-            <div className={shellField}>
-              <p className={txtLabel}>Secretary</p>
-              <p className={txtValueLead}>{secretaryDisplay}</p>
-            </div>
-            <div className={shellField}>
-              <p className={txtLabel}>Treasurer</p>
-              <p className={txtValueLead}>{treasurerDisplay}</p>
-            </div>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <section className={`${shellCard} p-5`}>
-        <p className={`mb-3 ${txtTitle}`}>Quick Links</p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <Link
-            href="/dashboard/admin/members/create"
-            className="rounded-lg bg-sky-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-sky-500 dark:bg-sky-500 dark:hover:bg-sky-400"
-          >
-            Add Member
-          </Link>
-          <Link href="/dashboard/admin/members" className={`${linkSecondary} text-center`}>
-            Members
-          </Link>
-          <Link href="/dashboard/admin/councils" className={`${linkSecondary} text-center`}>
-            Councils
-          </Link>
-          <Link href="/dashboard/admin/finance" className={`${linkSecondary} text-center`}>
-            Finance Overview
-          </Link>
-          <Link href="/dashboard/admin/payments" className={`${linkSecondary} text-center`}>
-            Payments
-          </Link>
-          <Link href="/dashboard/admin/attendance" className={`${linkSecondary} text-center`}>
-            Attendance
-          </Link>
-          <Link href="/dashboard/admin/events" className={`${linkSecondary} text-center`}>
-            Events
-          </Link>
-          <Link href="/dashboard/admin/announcements" className={`${linkSecondary} text-center`}>
-            Announcements
-          </Link>
-          <Link href="/dashboard/admin/media" className={`${linkSecondary} text-center`}>
-            Media
-          </Link>
-          <Link href="/dashboard/admin/finance/reports" className={`${linkSecondary} text-center`}>
-            Reports
-          </Link>
-        </div>
-      </section>
+          <section className={`${shellCard} p-5`}>
+            <p className={`mb-3 ${txtTitle}`}>Quick Links</p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <Link
+                href="/dashboard/admin/members/create"
+                className="rounded-lg bg-sky-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-sky-500 dark:bg-sky-500 dark:hover:bg-sky-400"
+              >
+                Add Member
+              </Link>
+              <Link href="/dashboard/admin/members" className={`${linkSecondary} text-center`}>
+                Members
+              </Link>
+              <Link href="/dashboard/admin/members/inactive" className={`${linkSecondary} text-center`}>
+                Inactive Members
+              </Link>
+              {showControlPanelLink ? (
+                <Link href="/dashboard/superadmin" className={`${linkSecondary} text-center`}>
+                  Control Panel
+                </Link>
+              ) : null}
+              <Link href="/dashboard/admin/councils" className={`${linkSecondary} text-center`}>
+                Councils
+              </Link>
+              <Link href="/dashboard/admin/finance" className={`${linkSecondary} text-center`}>
+                Finance Overview
+              </Link>
+              <Link href="/dashboard/admin/payments" className={`${linkSecondary} text-center`}>
+                Payments
+              </Link>
+              <Link href="/dashboard/admin/attendance" className={`${linkSecondary} text-center`}>
+                Attendance
+              </Link>
+              <Link href="/dashboard/admin/events" className={`${linkSecondary} text-center`}>
+                Events
+              </Link>
+              <Link href="/dashboard/admin/announcements" className={`${linkSecondary} text-center`}>
+                Announcements
+              </Link>
+              <Link href="/dashboard/admin/media" className={`${linkSecondary} text-center`}>
+                Media
+              </Link>
+              <Link href="/dashboard/admin/finance/reports" className={`${linkSecondary} text-center`}>
+                Reports
+              </Link>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }

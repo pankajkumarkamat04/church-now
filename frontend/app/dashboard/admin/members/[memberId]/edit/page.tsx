@@ -21,9 +21,7 @@ import { approveBtn, fieldSky, primaryBtnSky, secondaryBtn } from '@/lib/uiClass
 import { MembershipTaxonomyFields } from '@/components/members/MembershipTaxonomyFields';
 import {
   normalizeMembershipStatus,
-  normalizeMembershipType,
   type MembershipStatus,
-  type MembershipType,
 } from '@/lib/membershipTaxonomy';
 
 const field = fieldSky;
@@ -57,7 +55,6 @@ export default function AdminMemberEditPage() {
   const [idNumber, setIdNumber] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [memberBadgeType, setMemberBadgeType] = useState<'BADGED' | 'NON_BADGED'>('NON_BADGED');
-  const [membershipType, setMembershipType] = useState<MembershipType>('FULL_MEMBER');
   const [membershipStatus, setMembershipStatus] = useState<MembershipStatus>('ACTIVE');
   const [expectedYearlyTitheUsd, setExpectedYearlyTitheUsd] = useState('');
   const [councils, setCouncils] = useState<Array<{ _id: string; name: string }>>([]);
@@ -87,7 +84,6 @@ export default function AdminMemberEditPage() {
     setIdNumber(p.idNumber || '');
     setContactPhone(p.contactPhone || '');
     setMemberBadgeType(p.memberBadgeType === 'BADGED' ? 'BADGED' : 'NON_BADGED');
-    setMembershipType(normalizeMembershipType(p.membershipType));
     setMembershipStatus(normalizeMembershipStatus(p.membershipStatus));
     setExpectedYearlyTitheUsd(
       Number(p.expectedYearlyTitheUsd) > 0 ? String(p.expectedYearlyTitheUsd) : ''
@@ -135,7 +131,6 @@ export default function AdminMemberEditPage() {
       address,
       councilIds,
       memberBadgeType,
-      membershipType,
       membershipStatus,
       expectedYearlyTitheUsd: Number(expectedYearlyTitheUsd) > 0 ? Number(expectedYearlyTitheUsd) : 0,
       // Keep pending registrations inactive until approved.
@@ -371,15 +366,9 @@ export default function AdminMemberEditPage() {
           </div>
 
           <div className="border-t border-neutral-100 pt-6">
-            <h3 className="mb-3 text-sm font-semibold text-neutral-900">Membership type &amp; status</h3>
+            <h3 className="mb-3 text-sm font-semibold text-neutral-900">Membership status</h3>
             <MembershipTaxonomyFields
-              membershipType={membershipType}
               membershipStatus={membershipStatus}
-              onMembershipTypeChange={(v) => {
-                setMembershipType(v);
-                if (v === 'FULL_MEMBER') setIsFullMember(true);
-                if (v === 'VISITOR') setIsFullMember(false);
-              }}
               onMembershipStatusChange={setMembershipStatus}
             />
           </div>

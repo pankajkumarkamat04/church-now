@@ -8,7 +8,6 @@ const {
   parseDateOfBirth,
 } = require('../utils/memberProfile');
 const {
-  normalizeMembershipType,
   normalizeMembershipStatus,
 } = require('../utils/membershipTaxonomy');
 
@@ -365,7 +364,6 @@ function toUserListItem(u, churchLeanForRoles = null) {
     conferences: u.conferences || [],
     councilIds: Array.isArray(u.councilIds) ? u.councilIds.map((id) => String(id)) : [],
     memberCategory: u.memberCategory,
-    membershipType: u.membershipType || 'FULL_MEMBER',
     membershipStatus: u.membershipStatus || 'ACTIVE',
     memberRoleDisplay,
     memberRolesFromChurch: fromChurch,
@@ -537,12 +535,6 @@ async function listUsers(req, res) {
       filter.inactiveReason = inactiveReasonRaw;
     }
 
-    const membershipTypeQ = String(req.query.membershipType || '')
-      .trim()
-      .toUpperCase();
-    if (membershipTypeQ && ['VISITOR', 'YOUTH_MEMBER', 'FULL_MEMBER'].includes(membershipTypeQ)) {
-      filter.membershipType = membershipTypeQ;
-    }
     const membershipStatusQ = String(req.query.membershipStatus || '')
       .trim()
       .toUpperCase();
@@ -842,7 +834,6 @@ async function updateUser(req, res) {
         'idNumber',
         'contactPhone',
         'memberBadgeType',
-        'membershipType',
         'membershipStatus',
         'expectedYearlyTitheUsd',
       ];
@@ -1191,7 +1182,6 @@ async function createMemberUser(req, res) {
       conferences: [conferenceId],
       councilIds: councilResult.ids,
       memberCategory: String(memberCategory || 'MEMBER').toUpperCase(),
-      membershipType: normalizeMembershipType(req.body?.membershipType, { fallback: 'FULL_MEMBER' }),
       membershipStatus: normalizeMembershipStatus(req.body?.membershipStatus, { fallback: 'ACTIVE' }),
       memberId: assignedMemberId,
       gender: gender || undefined,

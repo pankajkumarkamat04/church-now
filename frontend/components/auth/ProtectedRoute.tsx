@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Role } from '@/lib/api';
 import { canAccessMemberPortal, getDefaultDashboardPath } from '@/lib/dashboardRouting';
+import { canAccessSuperadminPanel } from '@/lib/superadminPanel';
 import { AuthLoadingScreen } from './AuthLoadingScreen';
 
 export type ProtectedRouteProps = {
@@ -19,6 +20,11 @@ export type ProtectedRouteProps = {
    * may view the subtree. Others are redirected to their default dashboard.
    */
   requireMemberPortal?: boolean;
+  /**
+   * When true, user must be able to open the denomination control panel
+   * (SUPERADMIN, CHURCH_ADMIN, or Main Church ADMIN).
+   */
+  requireSuperadminPanel?: boolean;
   /**
    * When true, only users listed on `Conference.localLeadership` may view the subtree.
    */
@@ -36,6 +42,7 @@ export function ProtectedRoute({
   children,
   allowedRoles,
   requireMemberPortal,
+  requireSuperadminPanel,
   requireConferenceLeader,
   loadingFallback,
 }: ProtectedRouteProps) {
@@ -53,9 +60,16 @@ export function ProtectedRoute({
       router.replace('/login');
       return;
     }
-    if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
+    if (requireSuperadminPanel && !canAccessSuperadminPanel(user)) {
       router.replace(getDefaultDashboardPath(user));
       return;
+    }
+    if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
+      // Main church ADMIN may enter the control panel even though role is not SUPERADMIN.
+      if (!(requireSuperadminPanel && canAccessSuperadminPanel(user))) {
+        router.replace(getDefaultDashboardPath(user));
+        return;
+      }
     }
     if (requireMemberPortal && !canAccessMemberPortal(user)) {
       router.replace(getDefaultDashboardPath(user));
@@ -64,7 +78,15 @@ export function ProtectedRoute({
     if (requireConferenceLeader && !user.isConferenceLeader) {
       router.replace(getDefaultDashboardPath(user));
     }
-  }, [loading, user, router, roleKey, requireMemberPortal, requireConferenceLeader]);
+  }, [
+    loading,
+    user,
+    router,
+    roleKey,
+    requireMemberPortal,
+    requireSuperadminPanel,
+    requireConferenceLeader,
+  ]);
 
   if (loading) {
     return <>{loadingFallback ?? <AuthLoadingScreen label="Verifying your session…" />}</>;
@@ -72,8 +94,13 @@ export function ProtectedRoute({
   if (!user) {
     return null;
   }
-  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
+  if (requireSuperadminPanel && !canAccessSuperadminPanel(user)) {
     return null;
+  }
+  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
+    if (!(requireSuperadminPanel && canAccessSuperadminPanel(user))) {
+      return null;
+    }
   }
   if (requireMemberPortal && !canAccessMemberPortal(user)) {
     return null;
