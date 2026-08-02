@@ -126,6 +126,8 @@ async function register(req, res) {
       councilRegionIds: [],
       isDiaspora: false,
       memberCategory: 'MEMBER',
+      membershipType: 'VISITOR',
+      membershipStatus: 'APPLICANT',
       memberId,
       isFullMember: false,
       membershipDate: null,

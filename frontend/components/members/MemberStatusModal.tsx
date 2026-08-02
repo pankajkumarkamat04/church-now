@@ -5,7 +5,10 @@ import { Loader2, X } from 'lucide-react';
 import {
   ACTIVE_REASON_OPTIONS,
   INACTIVE_REASON_OPTIONS,
+  membershipStatusFromActiveReason,
+  membershipStatusFromInactiveReason,
 } from '@/lib/memberStatus';
+import { labelMembershipStatus } from '@/lib/membershipTaxonomy';
 import { fieldSky, fieldViolet, secondaryBtn } from '@/lib/uiClasses';
 
 type Mode = 'inactive' | 'active';
@@ -107,8 +110,8 @@ export function MemberStatusModal({
         <form onSubmit={submit} className="space-y-4 overflow-y-auto px-5 py-4">
           <p className="text-xs text-neutral-600 dark:text-neutral-400">
             {mode === 'inactive'
-              ? 'Members are never deleted. Choose why they are inactive so the congregation record stays complete.'
-              : 'Restore this member as active. Choose why they are being reactivated — this is logged.'}
+              ? 'Members are never deleted. Choose why they are inactive — this also updates Membership status.'
+              : 'Restore this member as active. This is logged and Membership status is updated.'}
           </p>
 
           <div>
@@ -129,6 +132,20 @@ export function MemberStatusModal({
               ))}
             </select>
           </div>
+
+          {reason ? (
+            <p className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+              Membership status will be set to{' '}
+              <strong>
+                {labelMembershipStatus(
+                  mode === 'inactive'
+                    ? membershipStatusFromInactiveReason(reason)
+                    : membershipStatusFromActiveReason(reason)
+                )}
+              </strong>
+              .
+            </p>
+          ) : null}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-neutral-600">

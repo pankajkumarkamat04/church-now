@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Eye, Loader2, UserX } from 'lucide-react';
 import { apiFetch, type AuthUser } from '@/lib/api';
 import { INACTIVE_REASON_OPTIONS, formatStatusWhen } from '@/lib/memberStatus';
+import { labelMembershipStatus, labelMembershipType } from '@/lib/membershipTaxonomy';
 import { Pagination } from '@/components/ui/Pagination';
 
 export type InactiveMemberRow = AuthUser & {
@@ -169,13 +170,15 @@ export function InactiveMembersPanel({
       ) : (
         <>
           <div className="table-scroll overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
-            <table className="w-full min-w-[960px] text-left text-sm">
+            <table className="w-full min-w-[1100px] text-left text-sm">
               <thead>
                 <tr className="border-b border-neutral-200 bg-neutral-50 text-neutral-600">
                   <th className="px-4 py-3 font-medium">Member ID</th>
                   <th className="px-4 py-3 font-medium">Name</th>
                   <th className="px-4 py-3 font-medium">Email</th>
                   {mode === 'superadmin' ? <th className="px-4 py-3 font-medium">Church</th> : null}
+                  <th className="px-4 py-3 font-medium">Type</th>
+                  <th className="px-4 py-3 font-medium">Membership status</th>
                   <th className="px-4 py-3 font-medium">Reason</th>
                   <th className="px-4 py-3 font-medium">Note</th>
                   <th className="px-4 py-3 font-medium">Since</th>
@@ -196,6 +199,12 @@ export function InactiveMembersPanel({
                       {mode === 'superadmin' ? (
                         <td className="px-4 py-3 text-neutral-700">{churchName}</td>
                       ) : null}
+                      <td className="px-4 py-3 text-xs text-neutral-800">
+                        {labelMembershipType(m.membershipType)}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-neutral-800">
+                        {labelMembershipStatus(m.membershipStatus)}
+                      </td>
                       <td className="px-4 py-3">
                         <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">
                           {m.inactiveReasonLabel || m.inactiveReason || 'Inactive'}

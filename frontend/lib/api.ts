@@ -82,6 +82,12 @@ export type AuthUser = {
   /** Global councils linked via councilIds (names from API) */
   councils?: Array<{ _id: string; name: string }>;
   memberCategory?: MemberCategory;
+  /** Visitor / Youth Member / Full Member — separate from office category. */
+  membershipType?: string;
+  membershipTypeLabel?: string;
+  /** Journey status: Applicant, Under Instruction, Active, Deceased, … */
+  membershipStatus?: string;
+  membershipStatusLabel?: string;
   /** Badged vs non-badged congregation classification */
   memberBadgeType?: 'BADGED' | 'NON_BADGED';
   /** Labels from church localLeadership / councils (backend-computed). */

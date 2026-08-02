@@ -19,6 +19,23 @@ export const ACTIVE_REASON_OPTIONS = [
 export type InactiveReason = (typeof INACTIVE_REASON_OPTIONS)[number]['value'];
 export type ActiveReason = (typeof ACTIVE_REASON_OPTIONS)[number]['value'];
 
+/** Matches backend sync: inactive reason → membershipStatus. */
+export function membershipStatusFromInactiveReason(reason: string): string {
+  const code = String(reason || '').toUpperCase();
+  if (code === 'DECEASED') return 'DECEASED';
+  if (code === 'TRANSFERRED' || code === 'CHANGED_CHURCH' || code === 'RELOCATED') {
+    return 'TRANSFERRED_OUT';
+  }
+  return 'INACTIVE';
+}
+
+/** Matches backend sync: activate reason → membershipStatus. */
+export function membershipStatusFromActiveReason(reason: string): string {
+  const code = String(reason || '').toUpperCase();
+  if (code === 'REJOINED' || code === 'RETURNED') return 'TRANSFERRED_IN';
+  return 'ACTIVE';
+}
+
 export type MemberStatusHistoryEntry = {
   id?: string;
   action: 'ACTIVE' | 'INACTIVE';

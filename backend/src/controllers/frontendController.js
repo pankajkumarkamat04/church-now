@@ -164,6 +164,33 @@ async function listMembers(req, res) {
     } else if (isActiveQuery === 'false') {
       parts.push({ isActive: false });
     }
+    const membershipTypeQ = String(req.query.membershipType || '')
+      .trim()
+      .toUpperCase();
+    if (membershipTypeQ && ['VISITOR', 'YOUTH_MEMBER', 'FULL_MEMBER'].includes(membershipTypeQ)) {
+      parts.push({ membershipType: membershipTypeQ });
+    }
+    const membershipStatusQ = String(req.query.membershipStatus || '')
+      .trim()
+      .toUpperCase();
+    if (
+      membershipStatusQ &&
+      [
+        'VISITOR',
+        'APPLICANT',
+        'UNDER_INSTRUCTION',
+        'BAPTISED',
+        'CONFIRMED',
+        'FULL_MEMBER',
+        'ACTIVE',
+        'INACTIVE',
+        'TRANSFERRED_IN',
+        'TRANSFERRED_OUT',
+        'DECEASED',
+      ].includes(membershipStatusQ)
+    ) {
+      parts.push({ membershipStatus: membershipStatusQ });
+    }
     if (badgeFilter === 'BADGED') {
       parts.push({ memberBadgeType: 'BADGED' });
     } else if (badgeFilter === 'NON_BADGED') {
@@ -312,12 +339,14 @@ async function createMember(req, res) {
       conferenceIds: [adminChurch.conference],
       councilIds: councilResult.ids,
       memberCategory: normalizedCategory,
+      membershipType: req.body?.membershipType || 'FULL_MEMBER',
+      membershipStatus: req.body?.membershipStatus || 'ACTIVE',
       gender,
       dateOfBirth,
       address,
       membershipDate: membershipDate !== undefined ? membershipDate : membership_date,
       baptismDate: baptismDate !== undefined ? baptismDate : baptism_date,
-    });
+    }, { allowAdminFields: true });
     if (patchResult.error) {
       return res.status(400).json({ message: patchResult.error });
     }
@@ -474,6 +503,8 @@ async function setMemberStatus(req, res) {
     return res.json({
       id: member._id,
       isActive: member.isActive,
+      membershipStatus: member.membershipStatus || null,
+      membershipType: member.membershipType || null,
       inactiveReason: member.inactiveReason,
       inactiveReasonLabel: member.inactiveReason
         ? reasonLabel('INACTIVE', member.inactiveReason)

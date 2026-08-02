@@ -8,6 +8,13 @@ import { ResetUserPasswordModal } from '@/components/users/ResetUserPasswordModa
 import { CouncilCardSelect } from '@/components/forms/CouncilCardSelect';
 import { apiFetch, type AuthUser, type Gender, type MemberAddress, type Paginated, unwrapPaginatedArray } from '@/lib/api';
 import { MEMBER_CATEGORY_OPTIONS, type MemberCategory } from '@/lib/memberCategories';
+import { MembershipTaxonomyFields } from '@/components/members/MembershipTaxonomyFields';
+import {
+  normalizeMembershipStatus,
+  normalizeMembershipType,
+  type MembershipStatus,
+  type MembershipType,
+} from '@/lib/membershipTaxonomy';
 import { useAuth } from '@/contexts/AuthContext';
 import { approveBtn, fieldViolet, primaryBtnViolet, secondaryBtn } from '@/lib/uiClasses';
 import type { ChurchRecord } from '@/app/dashboard/superadmin/churches/types';
@@ -47,6 +54,8 @@ export default function SuperadminUserEditPage() {
   const [councilIds, setCouncilIds] = useState<string[]>([]);
   const [memberCategory, setMemberCategory] = useState<MemberCategory>('MEMBER');
   const [memberBadgeType, setMemberBadgeType] = useState<'BADGED' | 'NON_BADGED'>('NON_BADGED');
+  const [membershipType, setMembershipType] = useState<MembershipType>('FULL_MEMBER');
+  const [membershipStatus, setMembershipStatus] = useState<MembershipStatus>('ACTIVE');
   const [expectedYearlyTitheUsd, setExpectedYearlyTitheUsd] = useState('');
   const [fullName, setFullName] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -98,6 +107,8 @@ export default function SuperadminUserEditPage() {
       setCouncilIds(Array.isArray(u.councilIds) ? u.councilIds : []);
       setMemberCategory((u.memberCategory as MemberCategory) || 'MEMBER');
       setMemberBadgeType(u.memberBadgeType === 'BADGED' ? 'BADGED' : 'NON_BADGED');
+      setMembershipType(normalizeMembershipType(u.membershipType));
+      setMembershipStatus(normalizeMembershipStatus(u.membershipStatus));
       setExpectedYearlyTitheUsd(
         Number(u.expectedYearlyTitheUsd) > 0 ? String(u.expectedYearlyTitheUsd) : ''
       );
@@ -160,6 +171,8 @@ export default function SuperadminUserEditPage() {
                 memberCategory,
                 councilIds,
                 memberBadgeType,
+                membershipType,
+                membershipStatus,
                 expectedYearlyTitheUsd:
                   Number(expectedYearlyTitheUsd) > 0 ? Number(expectedYearlyTitheUsd) : 0,
                 firstName,
@@ -204,6 +217,8 @@ export default function SuperadminUserEditPage() {
           memberCategory,
           councilIds,
           memberBadgeType,
+          membershipType,
+          membershipStatus,
           expectedYearlyTitheUsd: Number(expectedYearlyTitheUsd) > 0 ? Number(expectedYearlyTitheUsd) : 0,
           firstName,
           surname,
@@ -506,6 +521,14 @@ export default function SuperadminUserEditPage() {
                   <option value="NON_BADGED">Non-badged</option>
                   <option value="BADGED">Badged</option>
                 </select>
+              </div>
+              <div className="md:col-span-2">
+                <MembershipTaxonomyFields
+                  membershipType={membershipType}
+                  membershipStatus={membershipStatus}
+                  onMembershipTypeChange={setMembershipType}
+                  onMembershipStatusChange={setMembershipStatus}
+                />
               </div>
               <div className="md:col-span-2">
                 <label className="mb-1 block text-xs font-medium text-neutral-600">

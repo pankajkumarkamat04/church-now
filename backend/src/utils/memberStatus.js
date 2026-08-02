@@ -39,6 +39,32 @@ const ACTIVE_REASON_LABELS = {
   OTHER: 'Other',
 };
 
+/** Map account inactive reasons → membershipStatus taxonomy. */
+function membershipStatusFromInactiveReason(reason) {
+  const code = String(reason || '').toUpperCase();
+  if (code === 'DECEASED') return 'DECEASED';
+  if (code === 'TRANSFERRED' || code === 'CHANGED_CHURCH' || code === 'RELOCATED') {
+    return 'TRANSFERRED_OUT';
+  }
+  return 'INACTIVE';
+}
+
+/** Map account activate reasons → membershipStatus taxonomy. */
+function membershipStatusFromActiveReason(reason) {
+  const code = String(reason || '').toUpperCase();
+  if (code === 'REJOINED' || code === 'RETURNED') return 'TRANSFERRED_IN';
+  return 'ACTIVE';
+}
+
+/** Map membershipStatus → preferred inactiveReason when deactivating the account. */
+function inactiveReasonFromMembershipStatus(status) {
+  const code = String(status || '').toUpperCase();
+  if (code === 'DECEASED') return 'DECEASED';
+  if (code === 'TRANSFERRED_OUT') return 'TRANSFERRED';
+  if (code === 'INACTIVE') return 'OTHER';
+  return null;
+}
+
 function normalizeReason(reason, allowed) {
   const code = String(reason || '')
     .trim()
@@ -100,11 +126,13 @@ function applyMemberStatusChange(user, opts) {
     user.inactiveReasonNote = note;
     user.inactiveAt = now;
     user.inactiveBy = opts.byUserId || null;
+    user.membershipStatus = membershipStatusFromInactiveReason(reason);
   } else {
     user.inactiveReason = null;
     user.inactiveReasonNote = '';
     user.inactiveAt = null;
     user.inactiveBy = null;
+    user.membershipStatus = membershipStatusFromActiveReason(reason);
   }
 
   if (!Array.isArray(user.statusHistory)) user.statusHistory = [];
@@ -119,6 +147,7 @@ function applyMemberStatusChange(user, opts) {
   return {
     id: user._id,
     isActive: user.isActive,
+    membershipStatus: user.membershipStatus,
     inactiveReason: user.inactiveReason,
     inactiveReasonNote: user.inactiveReasonNote,
     inactiveAt: user.inactiveAt,
@@ -167,4 +196,7 @@ module.exports = {
   reasonLabel,
   applyMemberStatusChange,
   serializeStatusHistory,
+  membershipStatusFromInactiveReason,
+  membershipStatusFromActiveReason,
+  inactiveReasonFromMembershipStatus,
 };

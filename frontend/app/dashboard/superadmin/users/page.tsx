@@ -14,6 +14,12 @@ import { apiFetch, type AuthUser, type Paginated, unwrapPaginatedArray } from '@
 import { btn } from '@/lib/uiClasses';
 import { useAuth } from '@/contexts/AuthContext';
 import { Pagination } from '@/components/ui/Pagination';
+import {
+  labelMembershipStatus,
+  labelMembershipType,
+  MEMBERSHIP_STATUS_OPTIONS,
+  MEMBERSHIP_TYPE_OPTIONS,
+} from '@/lib/membershipTaxonomy';
 
 type UserRow = AuthUser & { id: string };
 
@@ -42,6 +48,8 @@ export default function SuperadminUsersListPage() {
   const [councils, setCouncils] = useState<Array<{ _id: string; name: string }>>([]);
   const [councilId, setCouncilId] = useState('');
   const [isActiveFilter, setIsActiveFilter] = useState('');
+  const [membershipTypeFilter, setMembershipTypeFilter] = useState('');
+  const [membershipStatusFilter, setMembershipStatusFilter] = useState('');
   const [badgeFilter, setBadgeFilter] = useState<'' | 'BADGED' | 'NON_BADGED'>('');
   const [err, setErr] = useState<string | null>(null);
   const [resetTarget, setResetTarget] = useState<{ id: string; email: string; name: string } | null>(null);
@@ -66,13 +74,27 @@ export default function SuperadminUsersListPage() {
     if (churchId) query.set('churchId', churchId);
     if (councilId) query.set('councilId', councilId);
     if (isActiveFilter) query.set('isActive', isActiveFilter);
+    if (membershipTypeFilter) query.set('membershipType', membershipTypeFilter);
+    if (membershipStatusFilter) query.set('membershipStatus', membershipStatusFilter);
     if (badgeFilter) query.set('memberBadgeType', badgeFilter);
     const res = await apiFetch<{ data: UserRow[]; total: number; page: number; limit: number; totalPages: number }>(
       `/api/superadmin/users?${query.toString()}`, { token }
     );
     setUsers(res.data);
     setMeta({ total: res.total, totalPages: res.totalPages, limit: res.limit });
-  }, [token, roleFilter, conferenceId, churchId, councilId, isActiveFilter, badgeFilter, page, pageSize]);
+  }, [
+    token,
+    roleFilter,
+    conferenceId,
+    churchId,
+    councilId,
+    isActiveFilter,
+    membershipTypeFilter,
+    membershipStatusFilter,
+    badgeFilter,
+    page,
+    pageSize,
+  ]);
 
   useEffect(() => {
     if (!loading && (!user || user.role !== 'SUPERADMIN')) {
@@ -248,15 +270,51 @@ export default function SuperadminUsersListPage() {
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-neutral-600">Status</label>
+          <label className="mb-1 block text-xs font-medium text-neutral-600">Account</label>
           <select
             value={isActiveFilter}
             onChange={(e) => setIsActiveFilter(e.target.value)}
             className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20"
           >
-            <option value="">All statuses</option>
-            <option value="true">Active</option>
-            <option value="false">Inactive</option>
+            <option value="">All accounts</option>
+            <option value="true">Active account</option>
+            <option value="false">Inactive account</option>
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-neutral-600">Membership type</label>
+          <select
+            value={membershipTypeFilter}
+            onChange={(e) => {
+              setMembershipTypeFilter(e.target.value);
+              setPage(1);
+            }}
+            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20"
+          >
+            <option value="">All types</option>
+            {MEMBERSHIP_TYPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-neutral-600">Membership status</label>
+          <select
+            value={membershipStatusFilter}
+            onChange={(e) => {
+              setMembershipStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20"
+          >
+            <option value="">All membership statuses</option>
+            {MEMBERSHIP_STATUS_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
           </select>
         </div>
         <div>
@@ -288,6 +346,8 @@ export default function SuperadminUsersListPage() {
               setChurchId('');
               setCouncilId('');
               setIsActiveFilter('');
+              setMembershipTypeFilter('');
+              setMembershipStatusFilter('');
               setBadgeFilter('');
               setPage(1);
             }}
@@ -329,6 +389,10 @@ export default function SuperadminUsersListPage() {
               </div>
               <p className="mt-2 text-xs text-neutral-700">
                 Role: {normalizeMemberRoleLabel(u.memberRoleDisplay || u.memberCategory || (u.role === 'ADMIN' ? 'Church admin' : 'MEMBER'))}
+              </p>
+              <p className="mt-1 text-xs text-neutral-600">
+                Type: {labelMembershipType(u.membershipType)} · Membership:{' '}
+                {labelMembershipStatus(u.membershipStatus)}
               </p>
               <p className="mt-1 text-xs text-neutral-600">
                 Church:{' '}
@@ -400,16 +464,18 @@ export default function SuperadminUsersListPage() {
           ))}
         </div>
         <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[820px] text-left text-sm">
+            <table className="w-full min-w-[980px] text-left text-sm">
             <thead>
               <tr className="border-b border-neutral-200 bg-neutral-50 text-neutral-600">
                 <th className="px-4 py-3 font-medium">Email</th>
                 <th className="px-4 py-3 font-medium">Member ID</th>
                 <th className="px-4 py-3 font-medium">Name</th>
+                <th className="px-4 py-3 font-medium">Type</th>
+                <th className="px-4 py-3 font-medium">Membership</th>
                 <th className="px-4 py-3 font-medium">Badge</th>
                 <th className="px-4 py-3 font-medium">Church role</th>
                 <th className="px-4 py-3 font-medium">Church</th>
-                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Account</th>
                 <th className="px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
@@ -419,6 +485,12 @@ export default function SuperadminUsersListPage() {
                   <td className="px-4 py-3">{u.email}</td>
                   <td className="px-4 py-3 font-mono text-xs text-neutral-700">{u.memberId || '—'}</td>
                   <td className="px-4 py-3">{u.fullName || '—'}</td>
+                  <td className="px-4 py-3 text-xs text-neutral-800">
+                    {labelMembershipType(u.membershipType)}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-neutral-800">
+                    {labelMembershipStatus(u.membershipStatus)}
+                  </td>
                   <td className="px-4 py-3">
                     <span
                       className={
