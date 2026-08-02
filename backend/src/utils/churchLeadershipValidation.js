@@ -1,6 +1,8 @@
 const User = require('../models/User');
 const PastorTerm = require('../models/PastorTerm');
-const { ACTIVE_PASTOR_TERM_STATUSES } = require('./memberRoleSync');
+
+/** Keep in sync with memberRoleSync (avoid circular require). */
+const ACTIVE_PASTOR_TERM_STATUSES = ['ASSIGNED', 'RENEWED', 'TRANSFER_REQUIRED'];
 
 const SINGLE_ROLE_KEYS = [
   'spiritualPastor',

@@ -37,3 +37,10 @@ export function normalizeMembershipStatus(code?: string | null): MembershipStatu
   const v = String(code || '').toUpperCase() as MembershipStatus;
   return MEMBERSHIP_STATUSES.includes(v) ? v : 'ACTIVE';
 }
+
+/** No longer counted on the current membership roster / roles. */
+export const LEFT_CONGREGATION_STATUSES: MembershipStatus[] = ['DECEASED', 'TRANSFERRED_OUT'];
+
+export function hasLeftCongregation(status?: string | null): boolean {
+  return LEFT_CONGREGATION_STATUSES.includes(String(status || '').toUpperCase() as MembershipStatus);
+}

@@ -18,6 +18,8 @@ import {
   labelMembershipStatus,
   MEMBERSHIP_STATUS_OPTIONS,
 } from '@/lib/membershipTaxonomy';
+import { MemberExportButtons } from '@/components/members/MemberExportButtons';
+import { toMemberExportRow } from '@/lib/memberExport';
 
 type UserRow = AuthUser & { id: string };
 
@@ -89,6 +91,28 @@ export default function SuperadminUsersListPage() {
     badgeFilter,
     page,
     pageSize,
+  ]);
+
+  const getExportRows = useCallback(async () => {
+    if (!token) return [];
+    const query = new URLSearchParams({ role: roleFilter, page: '1', limit: '3000' });
+    if (conferenceId) query.set('conferenceId', conferenceId);
+    if (churchId) query.set('churchId', churchId);
+    if (councilId) query.set('councilId', councilId);
+    if (isActiveFilter) query.set('isActive', isActiveFilter);
+    if (membershipStatusFilter) query.set('membershipStatus', membershipStatusFilter);
+    if (badgeFilter) query.set('memberBadgeType', badgeFilter);
+    const res = await apiFetch<{ data: UserRow[] }>(`/api/superadmin/users?${query.toString()}`, { token });
+    return (res.data || []).map((u) => toMemberExportRow(u as unknown as Record<string, unknown>));
+  }, [
+    token,
+    roleFilter,
+    conferenceId,
+    churchId,
+    councilId,
+    isActiveFilter,
+    membershipStatusFilter,
+    badgeFilter,
   ]);
 
   useEffect(() => {
@@ -308,29 +332,39 @@ export default function SuperadminUsersListPage() {
         </div>
         </div>
         <div
-          className={`mt-3 flex items-center justify-between rounded-lg border px-3 py-2 ${
+          className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2 ${
             conferenceId ? 'border-violet-200 bg-violet-50' : 'border-neutral-200 bg-neutral-50'
           }`}
         >
           <p className={`text-xs ${conferenceId ? 'text-violet-900' : 'text-neutral-700'}`}>
             {usersFilterMessage}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setRoleFilter('ALL');
-              setConferenceId('');
-              setChurchId('');
-              setCouncilId('');
-              setIsActiveFilter('');
-              setMembershipStatusFilter('');
-              setBadgeFilter('');
-              setPage(1);
-            }}
-            className="text-xs font-medium text-violet-700 hover:text-violet-900"
-          >
-            Clear filters
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <MemberExportButtons
+              accent="violet"
+              title="Users export"
+              subtitle={usersFilterMessage}
+              filenameBase="users"
+              includeChurch
+              getRows={getExportRows}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setRoleFilter('ALL');
+                setConferenceId('');
+                setChurchId('');
+                setCouncilId('');
+                setIsActiveFilter('');
+                setMembershipStatusFilter('');
+                setBadgeFilter('');
+                setPage(1);
+              }}
+              className="text-xs font-medium text-violet-700 hover:text-violet-900"
+            >
+              Clear filters
+            </button>
+          </div>
         </div>
       </div>
 

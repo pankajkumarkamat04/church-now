@@ -17,6 +17,8 @@ import {
   MEMBERSHIP_STATUS_OPTIONS,
   labelMembershipStatus,
 } from '@/lib/membershipTaxonomy';
+import { MemberExportButtons } from '@/components/members/MemberExportButtons';
+import { toMemberExportRow } from '@/lib/memberExport';
 
 type MemberRow = AuthUser & { id: string };
 
@@ -78,6 +80,38 @@ export default function AdminMembersListPage() {
     setMeta({ total: res.total, totalPages: res.totalPages, limit: res.limit });
     setChurchName(c?.name || 'My church');
   }, [token, councilId, isActiveFilter, membershipStatusFilter, badgeFilter, page, pageSize]);
+
+  const buildFilterQuery = useCallback(() => {
+    const query = new URLSearchParams({ page: '1', limit: '3000' });
+    if (councilId) query.set('councilId', councilId);
+    if (isActiveFilter) query.set('isActive', isActiveFilter);
+    if (membershipStatusFilter) query.set('membershipStatus', membershipStatusFilter);
+    if (badgeFilter) query.set('memberBadgeType', badgeFilter);
+    return query;
+  }, [councilId, isActiveFilter, membershipStatusFilter, badgeFilter]);
+
+  const exportSubtitle = useCallback(() => {
+    const parts: string[] = [];
+    if (councilId) {
+      const name = councils.find((c) => c._id === councilId)?.name;
+      if (name) parts.push(`council ${name}`);
+    }
+    if (isActiveFilter === 'true') parts.push('active account');
+    if (isActiveFilter === 'false') parts.push('inactive account');
+    if (membershipStatusFilter) parts.push(labelMembershipStatus(membershipStatusFilter));
+    if (badgeFilter === 'BADGED') parts.push('badged');
+    if (badgeFilter === 'NON_BADGED') parts.push('non-badged');
+    return parts.length ? `Filters: ${parts.join(', ')}` : 'All members (current roster)';
+  }, [councilId, councils, isActiveFilter, membershipStatusFilter, badgeFilter]);
+
+  const getExportRows = useCallback(async () => {
+    if (!token) return [];
+    const res = await apiFetch<{ data: MemberRow[] }>(
+      `/api/admin/members?${buildFilterQuery().toString()}`,
+      { token }
+    );
+    return (res.data || []).map((m) => toMemberExportRow(m as unknown as Record<string, unknown>));
+  }, [token, buildFilterQuery]);
 
   useEffect(() => {
     if (!loading && (!user || user.role !== 'ADMIN')) {
@@ -249,7 +283,7 @@ export default function AdminMembersListPage() {
           </div>
         </div>
         <div
-          className={`mt-3 flex items-center justify-between rounded-lg border px-3 py-2 ${
+          className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2 ${
             councilId || isActiveFilter || membershipStatusFilter || badgeFilter
               ? 'border-sky-200 bg-sky-50'
               : 'border-neutral-200 bg-neutral-50'
@@ -266,20 +300,29 @@ export default function AdminMembersListPage() {
               ? 'Filters applied.'
               : 'No filters active.'}
           </p>
-          {(councilId || isActiveFilter || membershipStatusFilter || badgeFilter) && (
-            <button
-              type="button"
-              onClick={() => {
-                setCouncilId('');
-                setIsActiveFilter('');
-                setMembershipStatusFilter('');
-                setBadgeFilter('');
-              }}
-              className="text-xs font-medium text-sky-700 hover:text-sky-900"
-            >
-              Clear filters
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <MemberExportButtons
+              accent="sky"
+              title={`${churchName} members`}
+              subtitle={exportSubtitle()}
+              filenameBase={`${churchName}-members`}
+              getRows={getExportRows}
+            />
+            {(councilId || isActiveFilter || membershipStatusFilter || badgeFilter) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCouncilId('');
+                  setIsActiveFilter('');
+                  setMembershipStatusFilter('');
+                  setBadgeFilter('');
+                }}
+                className="text-xs font-medium text-sky-700 hover:text-sky-900"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

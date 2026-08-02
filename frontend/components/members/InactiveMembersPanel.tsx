@@ -7,6 +7,8 @@ import { apiFetch, type AuthUser } from '@/lib/api';
 import { INACTIVE_REASON_OPTIONS, formatStatusWhen } from '@/lib/memberStatus';
 import { labelMembershipStatus } from '@/lib/membershipTaxonomy';
 import { Pagination } from '@/components/ui/Pagination';
+import { MemberExportButtons } from '@/components/members/MemberExportButtons';
+import { toMemberExportRow } from '@/lib/memberExport';
 
 export type InactiveMemberRow = AuthUser & {
   id: string;
@@ -87,6 +89,28 @@ export function InactiveMembersPanel({
     }
   }, [token, mode, page, pageSize, reasonFilter, churchId]);
 
+  const getExportRows = useCallback(async () => {
+    if (!token) return [];
+    const query = new URLSearchParams({
+      page: '1',
+      limit: '3000',
+      isActive: 'false',
+    });
+    if (reasonFilter) query.set('inactiveReason', reasonFilter);
+    if (mode === 'superadmin') {
+      query.set('role', 'ALL');
+      if (churchId) query.set('churchId', churchId);
+    }
+    const path =
+      mode === 'admin'
+        ? `/api/admin/members?${query.toString()}`
+        : `/api/superadmin/users?${query.toString()}`;
+    const res = await apiFetch<{ data: InactiveMemberRow[] }>(path, { token });
+    return (Array.isArray(res.data) ? res.data : []).map((m) =>
+      toMemberExportRow(m as unknown as Record<string, unknown>)
+    );
+  }, [token, mode, reasonFilter, churchId]);
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -156,6 +180,21 @@ export function InactiveMembersPanel({
         >
           Refresh
         </button>
+        <div className="ml-auto">
+          <MemberExportButtons
+            accent={accent}
+            title="Inactive members"
+            subtitle={
+              reasonFilter
+                ? `Reason: ${INACTIVE_REASON_OPTIONS.find((o) => o.value === reasonFilter)?.label || reasonFilter}`
+                : 'All inactive reasons'
+            }
+            filenameBase="inactive-members"
+            includeChurch={mode === 'superadmin'}
+            includeInactiveReason
+            getRows={getExportRows}
+          />
+        </div>
       </div>
 
       {err ? (

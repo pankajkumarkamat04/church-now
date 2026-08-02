@@ -16,6 +16,8 @@ import {
   labelMembershipStatus,
   MEMBERSHIP_STATUS_OPTIONS,
 } from '@/lib/membershipTaxonomy';
+import { MemberExportButtons } from '@/components/members/MemberExportButtons';
+import { toMemberExportRow } from '@/lib/memberExport';
 import type { ChurchRecord } from '../../types';
 
 type MemberRow = AuthUser & { id: string };
@@ -177,6 +179,37 @@ function SuperadminChurchMembersPageInner() {
     badgeFilter,
     page,
     pageSize,
+  ]);
+
+  const getExportRows = useCallback(async () => {
+    if (!token || !churchId || !church) return [];
+    const query = new URLSearchParams({
+      role: roleFilter,
+      page: '1',
+      limit: '3000',
+    });
+    if (church.churchType === 'MAIN') {
+      query.set('memberScope', 'local');
+      if (localChurchFilter) query.set('filterChurchId', localChurchFilter);
+    } else {
+      query.set('churchId', churchId);
+    }
+    if (councilId) query.set('councilId', councilId);
+    if (isActiveFilter) query.set('isActive', isActiveFilter);
+    if (membershipStatusFilter) query.set('membershipStatus', membershipStatusFilter);
+    if (badgeFilter) query.set('memberBadgeType', badgeFilter);
+    const res = await apiFetch<{ data: MemberRow[] }>(`/api/superadmin/users?${query.toString()}`, { token });
+    return (res.data || []).map((m) => toMemberExportRow(m as unknown as Record<string, unknown>));
+  }, [
+    token,
+    churchId,
+    church,
+    roleFilter,
+    localChurchFilter,
+    councilId,
+    isActiveFilter,
+    membershipStatusFilter,
+    badgeFilter,
   ]);
 
   useEffect(() => {
@@ -441,27 +474,37 @@ function SuperadminChurchMembersPageInner() {
               </div>
             </div>
             <div
-              className={`mt-3 flex items-center justify-between rounded-lg border px-3 py-2 ${
+              className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2 ${
                 hasFilters ? 'border-violet-200 bg-violet-50' : 'border-neutral-200 bg-neutral-50'
               }`}
             >
               <p className={`text-xs ${hasFilters ? 'text-violet-900' : 'text-neutral-700'}`}>{filterMessage}</p>
-              {hasFilters ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRoleFilter('ALL');
-                    setCouncilId('');
-                    setIsActiveFilter('');
-                    setMembershipStatusFilter('');
-                    setBadgeFilter('');
-                    setLocalChurchFilter('');
-                  }}
-                  className="text-xs font-medium text-violet-700 hover:text-violet-900"
-                >
-                  Clear filters
-                </button>
-              ) : null}
+              <div className="flex flex-wrap items-center gap-3">
+                <MemberExportButtons
+                  accent="violet"
+                  title={`${church?.name || 'Church'} members`}
+                  subtitle={filterMessage}
+                  filenameBase={`${church?.name || 'church'}-members`}
+                  includeChurch={church?.churchType === 'MAIN'}
+                  getRows={getExportRows}
+                />
+                {hasFilters ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoleFilter('ALL');
+                      setCouncilId('');
+                      setIsActiveFilter('');
+                      setMembershipStatusFilter('');
+                      setBadgeFilter('');
+                      setLocalChurchFilter('');
+                    }}
+                    className="text-xs font-medium text-violet-700 hover:text-violet-900"
+                  >
+                    Clear filters
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
 

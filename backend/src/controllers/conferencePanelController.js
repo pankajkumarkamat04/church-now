@@ -7,6 +7,7 @@ const {
 } = require('../utils/conferenceLeaderAccess');
 const { ACTIVE_PASTOR_TERM_STATUSES } = require('../utils/memberRoleSync');
 const { SINGLE_ROLE_KEYS } = require('../utils/churchLeadershipValidation');
+const { LEFT_CONGREGATION_STATUSES, hasLeftCongregation } = require('../utils/releaseCongregationMembership');
 
 const PANEL_USER_FIELDS = 'fullName email memberId contactPhone firstName surname';
 
@@ -230,7 +231,7 @@ async function memberStatsByChurch(churchIds) {
     $or: [{ church: { $in: churchIds } }, { adminChurches: { $in: churchIds } }],
     role: { $in: ['MEMBER', 'ADMIN'] },
   })
-    .select('church adminChurches role isActive')
+    .select('church adminChurches role isActive membershipStatus inactiveReason')
     .lean();
 
   const stats = new Map();
@@ -239,6 +240,7 @@ async function memberStatsByChurch(churchIds) {
   }
 
   for (const u of users) {
+    const left = hasLeftCongregation(u);
     const targets = new Set();
     if (u.church && idSet.has(String(u.church))) targets.add(String(u.church));
     for (const ac of u.adminChurches || []) {
@@ -249,8 +251,10 @@ async function memberStatsByChurch(churchIds) {
       const row = stats.get(tid);
       if (!row) continue;
       if (u.role === 'MEMBER') {
-        row.membersTotal += 1;
-        if (u.isActive !== false) row.membersActive += 1;
+        if (!left) {
+          row.membersTotal += 1;
+          if (u.isActive !== false) row.membersActive += 1;
+        }
       }
       if (u.role === 'ADMIN') row.churchAdmins += 1;
     }

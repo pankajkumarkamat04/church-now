@@ -31,6 +31,11 @@ const {
   reasonLabel,
   INACTIVE_REASONS,
 } = require('../utils/memberStatus');
+const {
+  currentMembershipFilter,
+  releaseIfLeftCongregation,
+  hasLeftCongregation,
+} = require('../utils/releaseCongregationMembership');
 
 const CHURCH_POPULATE =
   'name churchType conference mainChurch address city stateOrProvince postalCode country phone email latitude longitude isActive localLeadership councils';
@@ -258,6 +263,9 @@ async function listMembers(req, res) {
       ].includes(membershipStatusQ)
     ) {
       parts.push({ membershipStatus: membershipStatusQ });
+    } else if (isActiveQuery !== 'false' && !inactiveReasonRaw) {
+      // Default roster excludes deceased / transferred out.
+      parts.push(currentMembershipFilter());
     }
     if (badgeFilter === 'BADGED') {
       parts.push({ memberBadgeType: 'BADGED' });
@@ -330,6 +338,7 @@ async function listAdminCouncilMembers(req, res) {
       church: currentChurchId,
       role: { $in: ['MEMBER', 'ADMIN'] },
       councilIds: councilId,
+      ...currentMembershipFilter(),
     })
       .sort(MEMBER_LIST_SORT)
       .select('-password')
@@ -504,7 +513,9 @@ async function updateMember(req, res) {
     if (patchResult.error) {
       return res.status(400).json({ message: patchResult.error });
     }
-    if (req.body.councilIds !== undefined) {
+    if (hasLeftCongregation(member)) {
+      await releaseIfLeftCongregation(member);
+    } else if (req.body.councilIds !== undefined) {
       const councilResult = await normalizeAndValidateGlobalCouncilIds(req.body.councilIds);
       if (councilResult.error) {
         return res.status(400).json({ message: councilResult.error });
@@ -563,6 +574,7 @@ async function setMemberStatus(req, res) {
       return res.status(e.status || 400).json({ message: e.message || 'Invalid status change' });
     }
 
+    await releaseIfLeftCongregation(member);
     await member.save();
     await member.populate('statusHistory.by', 'fullName email');
     await member.populate('inactiveBy', 'fullName email');

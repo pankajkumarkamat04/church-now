@@ -172,9 +172,24 @@ export default function AdminDashboardIndexPage() {
   const isMainChurch = church?.churchType === 'MAIN';
   const showControlPanelLink = isAdminSuperadminPortalUser(user);
 
-  const activeMembers = useMemo(() => members.filter((m) => m.isActive !== false).length, [members]);
+  const activeMembers = useMemo(
+    () =>
+      members.filter(
+        (m) =>
+          m.isActive !== false &&
+          !['DECEASED', 'TRANSFERRED_OUT'].includes(String(m.membershipStatus || '').toUpperCase())
+      ).length,
+    [members]
+  );
   const leadershipMembers = useMemo(
-    () => members.filter((m) => String(m.memberRoleDisplay || '').trim() && (m.memberRoleDisplay || '').toUpperCase() !== 'MEMBER').length,
+    () =>
+      members.filter((m) => {
+        if (['DECEASED', 'TRANSFERRED_OUT'].includes(String(m.membershipStatus || '').toUpperCase())) {
+          return false;
+        }
+        const role = String(m.memberRoleDisplay || '').trim();
+        return role && role.toUpperCase() !== 'MEMBER';
+      }).length,
     [members]
   );
   const councilsCount = useMemo(() => Array.isArray(church?.councils) ? church.councils.length : 0, [church?.councils]);

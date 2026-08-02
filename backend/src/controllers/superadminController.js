@@ -44,6 +44,10 @@ const {
 } = require('../utils/memberStatus');
 const { normalizeAndValidateGlobalCouncilIds } = require('../utils/globalCouncilIds');
 const { getPaginationParams, paginatedResponse } = require('../utils/paginate');
+const {
+  currentMembershipFilter,
+  releaseIfLeftCongregation,
+} = require('../utils/releaseCongregationMembership');
 
 async function listChurches(req, res) {
   try {
@@ -182,7 +186,11 @@ async function deleteChurch(req, res) {
       role: 'ADMIN',
       $or: [{ church: req.params.id }, { adminChurches: req.params.id }],
     });
-    const members = await User.countDocuments({ church: req.params.id, role: 'MEMBER' });
+    const members = await User.countDocuments({
+      church: req.params.id,
+      role: 'MEMBER',
+      ...currentMembershipFilter(),
+    });
     if (admins > 0 || members > 0) {
       return res.status(400).json({
         message: 'Reassign or remove users linked to this church before deleting',
@@ -241,6 +249,7 @@ async function listCouncilMembers(req, res) {
     const members = await User.find({
       role: { $in: ['MEMBER', 'ADMIN'] },
       councilIds: councilId,
+      ...currentMembershipFilter(),
     })
       .sort(MEMBER_LIST_SORT)
       .select('-password')
@@ -555,6 +564,8 @@ async function listUsers(req, res) {
       ].includes(membershipStatusQ)
     ) {
       filter.membershipStatus = membershipStatusQ;
+    } else if (isActiveStr !== 'false' && !inactiveReasonRaw) {
+      Object.assign(filter, currentMembershipFilter());
     }
 
     if (memberScope === 'local') {
@@ -849,6 +860,8 @@ async function updateUser(req, res) {
       }
     }
 
+    await releaseIfLeftCongregation(user);
+
     if (promotedMemberAdmin && user.church) {
       user.adminChurches = [user.church];
     }
@@ -908,6 +921,7 @@ async function setUserStatus(req, res) {
       return res.status(e.status || 400).json({ message: e.message || 'Invalid status change' });
     }
 
+    await releaseIfLeftCongregation(user);
     await user.save();
     await user.populate('statusHistory.by', 'fullName email');
     await user.populate('inactiveBy', 'fullName email');
